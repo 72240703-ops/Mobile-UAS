@@ -1,0 +1,25 @@
+@if (Tampil)
+{
+    <div class="modal-latar">
+        <div class="modal-kotak">
+            <h3>Konfirmasi Hapus</h3>
+            <p>@Pesan</p>
+            <div class="modal-tombol">
+                <button class="btn btn-batal" @onclick="OnBatal" disabled="@Sedang">
+                    Batal
+                </button>
+                <button class="btn btn-bahaya" @onclick="OnYa" disabled="@Sedang">
+                    @(Sedang ? "Menghapus..." : "Ya, Hapus")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool Tampil { get; set; }
+    [Parameter] public string Pesan { get; set; } = "";
+    [Parameter] public bool Sedang { get; set; }
+    [Parameter] public EventCallback OnYa { get; set; }
+    [Parameter] public EventCallback OnBatal { get; set; }
+}

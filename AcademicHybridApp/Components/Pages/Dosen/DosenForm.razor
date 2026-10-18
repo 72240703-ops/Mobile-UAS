@@ -1,0 +1,134 @@
+@page "/dosen/tambah"
+@page "/dosen/edit/{Id:int}"
+@inject DosenService DosenSvc
+@inject NotifikasiService Notif
+@inject NavigationManager Nav
+
+<div class="hal-judul">
+    <div class="hal-ikon">@(ModeEdit ? "✏️" : "➕")</div>
+    <div class="hal-judul-teks">
+        <h2>@(ModeEdit ? "Edit Dosen" : "Tambah Dosen")</h2>
+        <p class="hal-sub">
+            @(ModeEdit ? "Perbarui data dosen lalu simpan." : "Isi data dosen baru di bawah ini.")
+        </p>
+    </div>
+</div>
+
+<Notifikasi Pesan="@pesan" Sukses="false" OnTutup="@(() => pesan = null)" />
+
+@if (loading)
+{
+    <p class="info">Memuat data...</p>
+}
+else if (!dataSiap)
+{
+    <a href="dosen" class="btn btn-batal">Kembali</a>
+}
+else
+{
+    <EditForm Model="model" OnValidSubmit="Simpan" class="form-kotak">
+        <DataAnnotationsValidator />
+
+        <div class="form-grup">
+            <label>NIDN</label>
+            <InputText @bind-Value="model.Nidn" class="input" />
+            <ValidationMessage For="@(() => model.Nidn)" />
+        </div>
+
+        <div class="form-grup">
+            <label>Nama Dosen</label>
+            <InputText @bind-Value="model.NamaDosen" class="input" />
+            <ValidationMessage For="@(() => model.NamaDosen)" />
+        </div>
+
+        <div class="form-grup">
+            <label>Email</label>
+            <InputText @bind-Value="model.Email" class="input" />
+            <ValidationMessage For="@(() => model.Email)" />
+        </div>
+
+        <div class="form-grup">
+            <label>Program Studi</label>
+            <InputSelect @bind-Value="model.Prodi" class="input">
+                <option value="">-- Pilih program studi --</option>
+                @foreach (var p in daftarProdi)
+                {
+                    <option value="@p">@p</option>
+                }
+            </InputSelect>
+            <ValidationMessage For="@(() => model.Prodi)" />
+        </div>
+
+        <div class="form-tombol">
+            <button type="submit" class="btn btn-utama" disabled="@menyimpan">
+                @(menyimpan ? "Menyimpan..." : "Simpan")
+            </button>
+            <a href="dosen" class="btn btn-batal">Batal</a>
+        </div>
+    </EditForm>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private DosenModel model = new();
+    private bool loading = true;
+    private bool dataSiap;
+    private bool menyimpan;
+    private string? pesan;
+
+    private static readonly string[] daftarProdi = new[]
+    {
+        "Manajemen",
+        "Sistem Informasi",
+        "Informatika",
+        "Desain Produk",
+        "Kedokteran"
+    };
+
+    private bool ModeEdit => Id > 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (ModeEdit)
+        {
+            var hasil = await DosenSvc.GetByIdAsync(Id);
+            if (hasil.Sukses)
+            {
+                model = hasil.Data!;
+                dataSiap = true;
+            }
+            else
+            {
+                pesan = hasil.Pesan;
+            }
+        }
+        else
+        {
+            dataSiap = true;
+        }
+
+        loading = false;
+    }
+
+    private async Task Simpan()
+    {
+        menyimpan = true;
+
+        var hasil = ModeEdit
+            ? await DosenSvc.UbahAsync(Id, model)
+            : await DosenSvc.TambahAsync(model);
+
+        menyimpan = false;
+
+        if (hasil.Sukses)
+        {
+            Notif.Atur(hasil.Pesan, true);
+            Nav.NavigateTo("dosen");
+        }
+        else
+        {
+            pesan = hasil.Pesan;
+        }
+    }
+}

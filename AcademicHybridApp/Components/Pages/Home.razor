@@ -1,0 +1,92 @@
+@page "/"
+@inject DosenService DosenSvc
+@inject MahasiswaService MahasiswaSvc
+
+<div class="hal-judul">
+    <div class="hal-ikon">🏠</div>
+    <div class="hal-judul-teks">
+        <h2>Beranda</h2>
+        <p class="hal-sub">Ringkasan data akademik terkini.</p>
+    </div>
+</div>
+
+@if (loading)
+{
+    <p class="info">Memuat data...</p>
+}
+else if (pesanError != null)
+{
+    <div class="notif notif-gagal">@pesanError</div>
+    <button class="btn btn-utama" @onclick="MuatData">Coba Lagi</button>
+}
+else
+{
+    <div class="kartu-grup">
+        <a href="dosen" class="kartu kartu--dosen">
+            <div class="kartu-ikon">👨‍🏫</div>
+            <div class="kartu-angka">@jumlahDosen</div>
+            <div class="kartu-label">Total Dosen</div>
+        </a>
+        <a href="mahasiswa" class="kartu kartu--mhs">
+            <div class="kartu-ikon">🎓</div>
+            <div class="kartu-angka">@jumlahMahasiswa</div>
+            <div class="kartu-label">Total Mahasiswa</div>
+        </a>
+        <div class="kartu kartu--prodi">
+            <div class="kartu-ikon">🏛️</div>
+            <div class="kartu-angka">@totalProdi</div>
+            <div class="kartu-label">Total Program Studi</div>
+        </div>
+    </div>
+
+    <h3 class="bagian-judul">Mahasiswa per Angkatan</h3>
+    <div class="kartu-grup">
+        @foreach (var pasangan in mahasiswaPerAngkatan)
+        {
+            <div class="kartu kartu--angkatan">
+                <div class="kartu-angka">@pasangan.Value</div>
+                <div class="kartu-label">Angkatan @pasangan.Key</div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private bool loading = true;
+    private string? pesanError;
+    private int jumlahDosen;
+    private int jumlahMahasiswa;
+    private int totalProdi;
+    private Dictionary<int, int> mahasiswaPerAngkatan = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await MuatData();
+    }
+
+    private async Task MuatData()
+    {
+        loading = true;
+        pesanError = null;
+
+        var dosen = await DosenSvc.GetAllAsync();
+        var mahasiswa = await MahasiswaSvc.GetAllAsync();
+
+        if (!dosen.Sukses)
+            pesanError = dosen.Pesan;
+        else if (!mahasiswa.Sukses)
+            pesanError = mahasiswa.Pesan;
+        else
+        {
+            jumlahDosen = dosen.Data!.Count;
+            jumlahMahasiswa = mahasiswa.Data!.Count;
+            totalProdi = dosen.Data.Select(d => d.Prodi).Distinct().Count();
+            mahasiswaPerAngkatan = mahasiswa.Data
+                .GroupBy(m => m.Angkatan)
+                .OrderBy(g => g.Key)
+                .ToDictionary(g => g.Key, g => g.Count());
+        }
+
+        loading = false;
+    }
+}

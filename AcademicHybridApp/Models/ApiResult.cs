@@ -1,0 +1,22 @@
+namespace AcademicHybridApp.Models;
+
+// Hasil operasi tanpa data (tambah, ubah, hapus)
+public class ApiResult
+{
+    public bool Sukses { get; set; }
+    public string Pesan { get; set; } = "";
+
+    public static ApiResult Ok(string pesan) => new() { Sukses = true, Pesan = pesan };
+    public static ApiResult Gagal(string pesan) => new() { Sukses = false, Pesan = pesan };
+}
+
+// Hasil operasi yang membawa data (ambil daftar / ambil satu data)
+public class ApiResult<T>
+{
+    public bool Sukses { get; set; }
+    public string Pesan { get; set; } = "";
+    public T? Data { get; set; }
+
+    public static ApiResult<T> Ok(T data) => new() { Sukses = true, Data = data };
+    public static ApiResult<T> Gagal(string pesan) => new() { Sukses = false, Pesan = pesan };
+}

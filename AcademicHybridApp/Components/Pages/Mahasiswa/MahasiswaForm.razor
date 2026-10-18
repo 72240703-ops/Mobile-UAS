@@ -1,0 +1,139 @@
+@page "/mahasiswa/tambah"
+@page "/mahasiswa/edit/{Id:int}"
+@inject MahasiswaService MahasiswaSvc
+@inject DosenService DosenSvc
+@inject NotifikasiService Notif
+@inject NavigationManager Nav
+
+<div class="hal-judul">
+    <div class="hal-ikon">@(ModeEdit ? "✏️" : "➕")</div>
+    <div class="hal-judul-teks">
+        <h2>@(ModeEdit ? "Edit Mahasiswa" : "Tambah Mahasiswa")</h2>
+        <p class="hal-sub">
+            @(ModeEdit ? "Perbarui data mahasiswa lalu simpan." : "Isi data mahasiswa baru di bawah ini.")
+        </p>
+    </div>
+</div>
+
+<Notifikasi Pesan="@pesan" Sukses="false" OnTutup="@(() => pesan = null)" />
+
+@if (loading)
+{
+    <p class="info">Memuat data...</p>
+}
+else if (!dataSiap)
+{
+    <a href="mahasiswa" class="btn btn-batal">Kembali</a>
+}
+else
+{
+    <EditForm Model="model" OnValidSubmit="Simpan" class="form-kotak">
+        <DataAnnotationsValidator />
+
+        <div class="form-grup">
+            <label>NIM</label>
+            <InputText @bind-Value="model.Nim" class="input" />
+            <ValidationMessage For="@(() => model.Nim)" />
+        </div>
+
+        <div class="form-grup">
+            <label>Nama Mahasiswa</label>
+            <InputText @bind-Value="model.NamaMahasiswa" class="input" />
+            <ValidationMessage For="@(() => model.NamaMahasiswa)" />
+        </div>
+
+        <div class="form-grup">
+            <label>Email</label>
+            <InputText @bind-Value="model.Email" class="input" />
+            <ValidationMessage For="@(() => model.Email)" />
+        </div>
+
+        <div class="form-grup">
+            <label>Angkatan</label>
+            <InputNumber @bind-Value="model.Angkatan" class="input" />
+            <ValidationMessage For="@(() => model.Angkatan)" />
+        </div>
+
+        <div class="form-grup">
+            <label>Dosen Wali</label>
+            <InputSelect @bind-Value="model.DosenId" class="input">
+                <option value="0">-- Pilih dosen wali --</option>
+                @foreach (var d in daftarDosen)
+                {
+                    <option value="@d.DosenId">@d.NamaDosen (@d.Nidn)</option>
+                }
+            </InputSelect>
+            <ValidationMessage For="@(() => model.DosenId)" />
+        </div>
+
+        <div class="form-tombol">
+            <button type="submit" class="btn btn-utama" disabled="@menyimpan">
+                @(menyimpan ? "Menyimpan..." : "Simpan")
+            </button>
+            <a href="mahasiswa" class="btn btn-batal">Batal</a>
+        </div>
+    </EditForm>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private MahasiswaModel model = new();
+    private List<DosenModel> daftarDosen = new();
+    private bool loading = true;
+    private bool dataSiap;
+    private bool menyimpan;
+    private string? pesan;
+
+    private bool ModeEdit => Id > 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // 1. Isi dropdown dari API dosen
+        var hasilDosen = await DosenSvc.GetAllAsync();
+        if (!hasilDosen.Sukses)
+        {
+            pesan = hasilDosen.Pesan;
+            loading = false;
+            return;
+        }
+        daftarDosen = hasilDosen.Data!;
+
+        // 2. Jika mode edit, muat data mahasiswa
+        if (ModeEdit)
+        {
+            var hasil = await MahasiswaSvc.GetByIdAsync(Id);
+            if (!hasil.Sukses)
+            {
+                pesan = hasil.Pesan;
+                loading = false;
+                return;
+            }
+            model = hasil.Data!;
+        }
+
+        dataSiap = true;
+        loading = false;
+    }
+
+    private async Task Simpan()
+    {
+        menyimpan = true;
+
+        var hasil = ModeEdit
+            ? await MahasiswaSvc.UbahAsync(Id, model)
+            : await MahasiswaSvc.TambahAsync(model);
+
+        menyimpan = false;
+
+        if (hasil.Sukses)
+        {
+            Notif.Atur(hasil.Pesan, true);
+            Nav.NavigateTo("mahasiswa");
+        }
+        else
+        {
+            pesan = hasil.Pesan;
+        }
+    }
+}

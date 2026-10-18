@@ -1,0 +1,18 @@
+@if (!string.IsNullOrEmpty(Pesan))
+{
+    <div class="notif @(Sukses ? "notif-sukses" : "notif-gagal")">
+        <span>@Pesan</span>
+        <button class="notif-tutup" @onclick="Tutup">&times;</button>
+    </div>
+}
+
+@code {
+    [Parameter] public string? Pesan { get; set; }
+    [Parameter] public bool Sukses { get; set; }
+    [Parameter] public EventCallback OnTutup { get; set; }
+
+    private async Task Tutup()
+    {
+        await OnTutup.InvokeAsync();
+    }
+}

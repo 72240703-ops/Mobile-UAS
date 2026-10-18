@@ -1,0 +1,8 @@
+# Use this workspace to collaborate
+workspace:
+  id: 2c47a236-0e4f-4a96-83a4-1160f1da90ea
+
+localResources:
+  specs:
+    - ../AcademicApi/obj/Debug/net10.0/EndpointInfo/AcademicApi.json
+    - ../AcademicApi/obj/Debug/net9.0/EndpointInfo/AcademicApi.json

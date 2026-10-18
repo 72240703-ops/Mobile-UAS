@@ -1,0 +1,236 @@
+@page "/mahasiswa"
+@inject MahasiswaService MahasiswaSvc
+@inject DosenService DosenSvc
+@inject NotifikasiService Notif
+
+<div class="hal-judul">
+    <div class="hal-ikon">🎓</div>
+    <div class="hal-judul-teks">
+        <h2>Daftar Mahasiswa</h2>
+        <p class="hal-sub">Kelola data mahasiswa dan dosen wali.</p>
+    </div>
+    @if (!loading && !gagalMuat)
+    {
+        <span class="lencana">@daftar.Count mahasiswa</span>
+    }
+</div>
+
+<Notifikasi Pesan="@pesan" Sukses="@pesanSukses" OnTutup="@(() => pesan = null)" />
+
+<div class="toolbar">
+    <a href="mahasiswa/tambah" class="btn btn-utama">+ Tambah Mahasiswa</a>
+
+    <div class="cari-grup">
+        <input class="input" placeholder="Cari NIM atau nama..."
+               @bind="kataCari" @bind:event="oninput" @onkeydown="TekanTombol" />
+        <button class="btn btn-aksen" @onclick="MuatData">Cari</button>
+    </div>
+</div>
+
+<div class="filter-grup">
+    <span class="filter-label">Filter:</span>
+
+    <select class="input" @bind="dosenTerpilih" @bind:after="MuatData">
+        <option value="0">Semua Dosen Wali</option>
+        @foreach (var d in daftarDosen)
+        {
+            <option value="@d.DosenId">@d.NamaDosen</option>
+        }
+    </select>
+
+    <select class="input" @bind="angkatanTerpilih" @bind:after="MuatData">
+        <option value="0">Semua Angkatan</option>
+        @foreach (var opsi in daftarAngkatan)
+        {
+            <option value="@opsi">@opsi</option>
+        }
+    </select>
+
+    @if (adaFilterAktif)
+    {
+        <button class="btn btn-batal btn-kecil" @onclick="ResetFilter">Reset Filter</button>
+    }
+</div>
+
+@if (loading)
+{
+    <p class="info">Memuat data...</p>
+}
+else if (gagalMuat)
+{
+    <button class="btn btn-utama" @onclick="MuatData">Coba Lagi</button>
+}
+else if (daftar.Count == 0)
+{
+    <p class="info">
+        @(adaFilterAktif
+            ? "Tidak ada mahasiswa yang cocok dengan filter."
+            : "Belum ada data mahasiswa.")
+    </p>
+}
+else
+{
+    <div class="tabel-bungkus">
+        <table class="tabel">
+            <thead>
+                <tr>
+                    <th>NIM</th>
+                    <th>Nama</th>
+                    <th>Email</th>
+                    <th>Angkatan</th>
+                    <th>Dosen Wali</th>
+                    <th>Aksi</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var m in daftar)
+                {
+                    <tr>
+                        <td><span class="sel-kode">@m.Nim</span></td>
+                        <td>
+                            <div class="sel-nama">
+                                <span class="avatar avatar--hijau">@Inisial(m.NamaMahasiswa)</span>
+                                <span>@m.NamaMahasiswa</span>
+                            </div>
+                        </td>
+                        <td>@m.Email</td>
+                        <td>@m.Angkatan</td>
+                        <td>@m.NamaDosenWali</td>
+                        <td>
+                            <div class="kolom-aksi">
+                                <a href="mahasiswa/edit/@m.MahasiswaId"
+                                   class="btn btn-kecil btn-edit">Edit</a>
+                                <button class="btn btn-kecil btn-bahaya"
+                                        @onclick="() => MintaHapus(m)">Hapus</button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+<KonfirmasiHapus Tampil="@(mahasiswaDihapus != null)"
+                 Pesan="@($"Yakin ingin menghapus mahasiswa {mahasiswaDihapus?.NamaMahasiswa}?")"
+                 Sedang="@sedangMenghapus"
+                 OnYa="HapusSekarang"
+                 OnBatal="BatalHapus" />
+
+@code {
+    private List<MahasiswaModel> daftar = new();
+    private bool loading = true;
+    private bool gagalMuat;
+    private bool sedangMenghapus;
+    private string? pesan;
+    private bool pesanSukses;
+    private string kataCari = "";
+    private MahasiswaModel? mahasiswaDihapus;
+
+    // ===== Filter =====
+    private List<DosenModel> daftarDosen = new();
+    private List<int> daftarAngkatan = new();
+    private int dosenTerpilih;     // 0 = semua dosen wali
+    private int angkatanTerpilih;  // 0 = semua angkatan
+
+    private bool adaFilterAktif =>
+        dosenTerpilih > 0 || angkatanTerpilih > 0 || !string.IsNullOrWhiteSpace(kataCari);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var notif = Notif.Ambil();
+        pesan = notif.Pesan;
+        pesanSukses = notif.Sukses;
+
+        await MuatOpsiFilter();
+        await MuatData();
+    }
+
+    // Mengisi pilihan dropdown filter: daftar dosen wali + daftar angkatan yang ada.
+    private async Task MuatOpsiFilter()
+    {
+        var hasilDosen = await DosenSvc.GetAllAsync();
+        if (hasilDosen.Sukses)
+            daftarDosen = hasilDosen.Data!;
+
+        // Ambil seluruh mahasiswa sekali saja, khusus untuk mengetahui angkatan yang tersedia.
+        var hasilSemua = await MahasiswaSvc.GetAllAsync();
+        if (hasilSemua.Sukses)
+            daftarAngkatan = hasilSemua.Data!
+                .Select(m => m.Angkatan)
+                .Distinct()
+                .OrderBy(a => a)
+                .ToList();
+    }
+
+    private async Task ResetFilter()
+    {
+        kataCari = "";
+        dosenTerpilih = 0;
+        angkatanTerpilih = 0;
+        await MuatData();
+    }
+
+    private async Task MuatData()
+    {
+        loading = true;
+        gagalMuat = false;
+
+        var hasil = await MahasiswaSvc.GetAllAsync(kataCari, dosenTerpilih, angkatanTerpilih);
+        if (hasil.Sukses)
+        {
+            daftar = hasil.Data!;
+        }
+        else
+        {
+            gagalMuat = true;
+            pesan = hasil.Pesan;
+            pesanSukses = false;
+        }
+
+        loading = false;
+    }
+
+    private async Task TekanTombol(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+            await MuatData();
+    }
+
+    // Ambil 1-2 huruf pertama nama untuk bulatan inisial di tabel.
+    private static string Inisial(string? nama)
+    {
+        if (string.IsNullOrWhiteSpace(nama)) return "?";
+
+        var bagian = nama.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return bagian.Length >= 2
+            ? $"{bagian[0][0]}{bagian[1][0]}"
+            : bagian[0][0].ToString();
+    }
+
+    private void MintaHapus(MahasiswaModel mahasiswa)
+    {
+        mahasiswaDihapus = mahasiswa;
+    }
+
+    private void BatalHapus()
+    {
+        mahasiswaDihapus = null;
+    }
+
+    private async Task HapusSekarang()
+    {
+        if (mahasiswaDihapus == null) return;
+
+        sedangMenghapus = true;
+        var hasil = await MahasiswaSvc.HapusAsync(mahasiswaDihapus.MahasiswaId);
+        sedangMenghapus = false;
+        mahasiswaDihapus = null;
+
+        pesan = hasil.Pesan;
+        pesanSukses = hasil.Sukses;
+
+        if (hasil.Sukses)
+            await MuatData();
+    }
+}

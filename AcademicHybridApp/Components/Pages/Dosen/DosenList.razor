@@ -1,0 +1,172 @@
+@page "/dosen"
+@inject DosenService DosenSvc
+@inject NotifikasiService Notif
+
+<div class="hal-judul">
+    <div class="hal-ikon">👨‍🏫</div>
+    <div class="hal-judul-teks">
+        <h2>Daftar Dosen</h2>
+        <p class="hal-sub">Kelola data dosen pengajar.</p>
+    </div>
+    @if (!loading && !gagalMuat)
+    {
+        <span class="lencana">@daftar.Count dosen</span>
+    }
+</div>
+
+<Notifikasi Pesan="@pesan" Sukses="@pesanSukses" OnTutup="@(() => pesan = null)" />
+
+<div class="toolbar">
+    <a href="dosen/tambah" class="btn btn-utama">+ Tambah Dosen</a>
+
+    <div class="cari-grup">
+        <input class="input" placeholder="Cari NIDN atau nama..."
+               @bind="kataCari" @bind:event="oninput" @onkeydown="TekanTombol" />
+        <button class="btn btn-aksen" @onclick="MuatData">Cari</button>
+    </div>
+</div>
+
+@if (loading)
+{
+    <p class="info">Memuat data...</p>
+}
+else if (gagalMuat)
+{
+    <button class="btn btn-utama" @onclick="MuatData">Coba Lagi</button>
+}
+else if (daftar.Count == 0)
+{
+    <p class="info">
+        @(string.IsNullOrWhiteSpace(kataCari)
+            ? "Belum ada data dosen."
+            : "Tidak ada dosen yang cocok dengan pencarian.")
+    </p>
+}
+else
+{
+    <div class="tabel-bungkus">
+        <table class="tabel">
+            <thead>
+                <tr>
+                    <th>NIDN</th>
+                    <th>Nama Dosen</th>
+                    <th>Email</th>
+                    <th>Prodi</th>
+                    <th>Aksi</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var d in daftar)
+                {
+                    <tr>
+                        <td><span class="sel-kode">@d.Nidn</span></td>
+                        <td>
+                            <div class="sel-nama">
+                                <span class="avatar">@Inisial(d.NamaDosen)</span>
+                                <span>@d.NamaDosen</span>
+                            </div>
+                        </td>
+                        <td>@d.Email</td>
+                        <td>@d.Prodi</td>
+                        <td>
+                            <div class="kolom-aksi">
+                                <a href="dosen/edit/@d.DosenId" class="btn btn-kecil btn-edit">Edit</a>
+                                <button class="btn btn-kecil btn-bahaya"
+                                        @onclick="() => MintaHapus(d)">Hapus</button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+<KonfirmasiHapus Tampil="@(dosenDihapus != null)"
+                 Pesan="@($"Yakin ingin menghapus dosen {dosenDihapus?.NamaDosen}?")"
+                 Sedang="@sedangMenghapus"
+                 OnYa="HapusSekarang"
+                 OnBatal="BatalHapus" />
+
+@code {
+    private List<DosenModel> daftar = new();
+    private bool loading = true;
+    private bool gagalMuat;
+    private bool sedangMenghapus;
+    private string? pesan;
+    private bool pesanSukses;
+    private string kataCari = "";
+    private DosenModel? dosenDihapus;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var notif = Notif.Ambil();
+        pesan = notif.Pesan;
+        pesanSukses = notif.Sukses;
+
+        await MuatData();
+    }
+
+    private async Task MuatData()
+    {
+        loading = true;
+        gagalMuat = false;
+
+        var hasil = await DosenSvc.GetAllAsync(kataCari);
+        if (hasil.Sukses)
+        {
+            daftar = hasil.Data!;
+        }
+        else
+        {
+            gagalMuat = true;
+            pesan = hasil.Pesan;
+            pesanSukses = false;
+        }
+
+        loading = false;
+    }
+
+    private async Task TekanTombol(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+            await MuatData();
+    }
+
+    // Ambil 1-2 huruf pertama nama untuk bulatan inisial di tabel.
+    private static string Inisial(string? nama)
+    {
+        if (string.IsNullOrWhiteSpace(nama)) return "?";
+
+        var bagian = nama.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return bagian.Length >= 2
+            ? $"{bagian[0][0]}{bagian[1][0]}"
+            : bagian[0][0].ToString();
+    }
+
+    private void MintaHapus(DosenModel dosen)
+    {
+        dosenDihapus = dosen;
+    }
+
+    private void BatalHapus()
+    {
+        dosenDihapus = null;
+    }
+
+    private async Task HapusSekarang()
+    {
+        if (dosenDihapus == null) return;
+
+        sedangMenghapus = true;
+        var hasil = await DosenSvc.HapusAsync(dosenDihapus.DosenId);
+        sedangMenghapus = false;
+        dosenDihapus = null;
+
+        pesan = hasil.Pesan;
+        pesanSukses = hasil.Sukses;
+
+        if (hasil.Sukses)
+            await MuatData();
+    }
+}
