@@ -1,0 +1,179 @@
+@* ============================================================================
+   PENJELASAN FILE: Components/Pages/Mahasiswa/Sinkronisasi.razor
+   [BAGIAN 2: HybridApp]
+   Sumber penjelasan: Project_Akhir_Semester_Pemrograman_Mobile_Blazor_Hybrid.pdf
+   ---------------------------------------------------------------------------
+   Fungsi Utama:
+     Halaman Sinkronisasi (PDF 9.1 & 8.3): menampilkan waktu terakhir sinkron
+     dan antrean lokal (Pending/Synced/Failed). Tombol Sinkronkan mengirim
+     ulang data yang belum terkirim; data gagal tetap tersimpan beserta pesan
+     error dan jumlah percobaan.
+   ========================================================================== *@
+@page "/mahasiswa/sinkronisasi"
+@inject SesiService Sesi
+@inject LocalStorageService Lokal
+@inject SinkronService Sinkron
+@inject KoneksiService Koneksi
+@inject HttpClient Http
+
+<div class="hal-judul">
+    <div class="hal-ikon">🔄</div>
+    <div class="hal-judul-teks">
+        <h2>Sinkronisasi</h2>
+        <p class="hal-sub">Kirim data offline dan periksa status antrean.</p>
+    </div>
+    <IndikatorKoneksi Online="@online" TerakhirSinkron="@lastSync" />
+</div>
+
+@if (loading)
+{
+    <p class="info">Memuat...</p>
+}
+else if (!Sesi.MahasiswaAktif)
+{
+    <div class="notif notif-peringatan">
+        Fitur sinkronisasi digunakan mahasiswa. <a href="pilih-pengguna">Pilih mahasiswa</a>.
+    </div>
+}
+else
+{
+    @if (pesan != null)
+    {
+        <Notifikasi Pesan="@pesan" Sukses="@pesanSukses" OnTutup="@(() => pesan = null)" />
+    }
+
+    <div class="toolbar">
+        <span class="lencana">@JumlahPerluDikirim item perlu dikirim</span>
+        <button class="btn btn-utama" @onclick="SinkronkanAsync" disabled="@menyinkronkan">
+            @(menyinkronkan ? "Menyinkronkan..." : "Sinkronkan")
+        </button>
+        <button class="btn btn-batal" @onclick="MuatData" disabled="@menyinkronkan">Muat Ulang</button>
+    </div>
+
+    @if (menyinkronkan)
+    {
+        <p class="info">Menunggu respons API...</p>
+    }
+    else if (JumlahPerluDikirim == 0)
+    {
+        <p class="info">
+            Semua data lokal sudah tersinkron. Data offline berikutnya akan muncul
+            di sini setelah aplikasi menyimpan pengajuan atau check-in.
+        </p>
+    }
+    else
+    {
+        <div class="antrean-list">
+            @foreach (var item in antrean)
+            {
+                <div class="antrean-item">
+                    <div class="antrean-judul">
+                        <strong>@(LabelOperasi(item.Operation))</strong>
+                        <BadgeStatus Status="@item.SyncStatus" Jenis="antrean" />
+                    </div>
+                    <div class="antrean-meta">
+                        Entity: @item.EntityType #@item.EntityId •
+                        Dibuat: @item.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm") •
+                        Percobaan: @item.RetryCount
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(item.LastError))
+                    {
+                        <div class="antrean-error">@item.LastError</div>
+                    }
+                </div>
+            }
+        </div>
+    }
+
+    <div class="detail-kotak" style="margin-top:16px">
+        <h3>Cara Kerja</h3>
+        <p>
+            Saat online, tekan Sinkronkan untuk mengirim pengajuan/check-in yang tersimpan.
+            Data berhasil ditandai Synced; data gagal tetap tersimpan dengan pesan error.
+            Pastikan API (AcademicApi) dan koneksi internet aktif.
+        </p>
+    </div>
+}
+
+@code {
+    private bool menyinkronkan;
+    private bool loading = true;
+    private bool online = true;
+    private string? pesan;
+    private bool pesanSukses;
+    private DateTime? lastSync;
+    private List<AntreanSinkronisasiModel> antrean = new();
+
+    private int JumlahPerluDikirim => antrean.Count(x =>
+        x.SyncStatus == "Pending" || x.SyncStatus == "Failed");
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Sesi.MahasiswaAktif)
+        {
+            loading = true;
+            await MuatData();
+        }
+        else
+        {
+            loading = false;
+        }
+    }
+
+    private async Task MuatData()
+    {
+        loading = true;
+        // Jangan tampilkan lagi pesan kegagalan dari percobaan sebelumnya
+        // setelah pengguna memuat ulang status koneksi dan antrean.
+        pesan = null;
+
+        antrean = await Lokal.AmbilAntreanAsync();
+        lastSync = Lokal.AmbilLastSyncAsync();
+        online = await Koneksi.PeriksaAsync(Http);
+
+        loading = false;
+    }
+
+    private async Task SinkronkanAsync()
+    {
+        menyinkronkan = true;
+        pesan = null;
+
+        var hasil = await Sinkron.SinkronkanAsync();
+        await MuatData();
+        menyinkronkan = false;
+
+        if (hasil.ApiMati)
+        {
+            pesan = "API tidak tersedia. Antrean tetap tersimpan; coba sinkronkan lagi saat online.";
+            pesanSukses = false;
+        }
+        else if (hasil.Berhasil > 0 && hasil.Gagal == 0)
+        {
+            pesan = $"{hasil.Berhasil} data berhasil disinkronkan.";
+            pesanSukses = true;
+        }
+        else if (hasil.Berhasil > 0)
+        {
+            pesan = $"{hasil.Berhasil} data berhasil, {hasil.Gagal} gagal. Data gagal tetap tersimpan.";
+            pesanSukses = true;
+        }
+        else if (hasil.Gagal > 0)
+        {
+            pesan = $"{hasil.Gagal} data gagal dikirim. Periksa pesan di bawah, lalu coba lagi.";
+            pesanSukses = false;
+        }
+        else
+        {
+            pesan = "Tidak ada data antrean yang perlu disinkronkan.";
+            pesanSukses = true;
+        }
+    }
+
+    private static string LabelOperasi(string operasi) => operasi switch
+    {
+        "AjukanKonsultasi" => "Ajukan Konsultasi",
+        "CheckIn" => "Check-in",
+        _ => operasi
+    };
+}

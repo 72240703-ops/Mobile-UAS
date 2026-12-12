@@ -1,0 +1,185 @@
+@* ============================================================================
+   PENJELASAN FILE: Components/Pages/Mahasiswa/PilihJadwal.razor
+   [BAGIAN 2: HybridApp]
+   Sumber penjelasan: Project_Akhir_Semester_Pemrograman_Mobile_Blazor_Hybrid.pdf
+   ---------------------------------------------------------------------------
+   Fungsi Utama:
+     Halaman pilih jadwal (PDF 9.1): menampilkan jadwal TERSEDIA milik dosen
+     wali mahasiswa aktif. Bila API mati, cache jadwal Tersedia ditampilkan.
+     Tombol Ajukan mengarah ke form pengajuan dengan jadwal terpilih.
+   ========================================================================== *@
+@page "/mahasiswa/pilih-jadwal"
+@inject SesiService Sesi
+@inject MahasiswaService MahasiswaSvc
+@inject JadwalKonsultasiService JadwalSvc
+@inject LocalStorageService Lokal
+@inject KoneksiService Koneksi
+@inject HttpClient Http
+@inject NavigationManager Nav
+
+<div class="hal-judul">
+    <div class="hal-ikon">🗓️</div>
+    <div class="hal-judul-teks">
+        <h2>Pilih Jadwal</h2>
+        <p class="hal-sub">Jadwal tersedia milik dosen wali Anda.</p>
+    </div>
+    <IndikatorKoneksi Online="@online" />
+</div>
+
+@if (!Sesi.MahasiswaAktif)
+{
+    <div class="notif notif-peringatan">
+        Pengguna belum dipilih. <a href="pilih-pengguna">Pilih mahasiswa atau dosen</a>.
+    </div>
+}
+else if (loading)
+{
+    <p class="info">Memuat jadwal...</p>
+}
+else if (gagalMuat)
+{
+    <div class="notif notif-gagal">@pesan</div>
+    <button class="btn btn-utama" @onclick="MuatData">Coba Lagi</button>
+}
+else
+{
+    @if (!online)
+    {
+        <div class="notif notif-peringatan">
+            Mode offline: menampilkan jadwal cache yang masih tersedia.
+        </div>
+    }
+
+    <div class="toolbar">
+        <span class="lencana">@jadwal.Count jadwal tersedia</span>
+        <button class="btn btn-aksen" @onclick="MuatData" disabled="@loading">
+            Muat Ulang
+        </button>
+    </div>
+
+    @if (jadwal.Count == 0)
+    {
+        <p class="info">
+            Belum ada jadwal tersedia dari dosen wali Anda.
+            Jadwal yang sudah dipilih atau dibatalkan tidak ditampilkan.
+        </p>
+    }
+    else
+    {
+        <div class="detail-grid">
+            @foreach (var j in jadwal)
+            {
+                <div class="detail-kotak">
+                    <h3>@j.NamaDosen</h3>
+                    <p><span class="label">Tanggal:</span> @j.Tanggal?.ToString("dd MMMM yyyy")</p>
+                    <p><span class="label">Jam:</span> @Jam(j)</p>
+                    <p><span class="label">Metode:</span> @(MetodeLabel(j.Metode))</p>
+                    <p><span class="label">Lokasi:</span> @j.Lokasi</p>
+                    @if (!string.IsNullOrWhiteSpace(j.Keterangan))
+                    {
+                        <p><span class="label">Keterangan:</span> @j.Keterangan</p>
+                    }
+                    <button class="btn btn-utama" style="width:100%; margin-top:10px;"
+                            @onclick="() => Ajukan(j.JadwalKonsultasiId)">
+                        Ajukan Konsultasi
+                    </button>
+                </div>
+            }
+        </div>
+    }
+}
+
+@code {
+    private bool loading = true;
+    private bool gagalMuat;
+    private bool online = true;
+    private string? pesan;
+    private List<JadwalKonsultasiModel> jadwal = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Sesi.MahasiswaAktif)
+            await MuatData();
+        else
+            loading = false;
+    }
+
+    private async Task MuatData()
+    {
+        loading = true;
+        gagalMuat = false;
+        pesan = null;
+
+        var id = Sesi.MahasiswaId;
+        var hasilMahasiswa = await MahasiswaSvc.GetByIdAsync(id);
+
+        if (hasilMahasiswa.Sukses)
+        {
+            online = true;
+            var dosenId = hasilMahasiswa.Data!.DosenId;
+            var hasilJadwal = await JadwalSvc.GetTersediaByDosenAsync(dosenId);
+
+            if (hasilJadwal.Sukses)
+            {
+                jadwal = hasilJadwal.Data!;
+                await Lokal.SimpanJadwalAsync(jadwal);
+                await Lokal.SetLastSyncAsync(DateTime.Now);
+            }
+            else
+            {
+                jadwal = (await Lokal.AmbilJadwalAsync())
+                    .Where(j => j.DosenId == dosenId && j.StatusJadwal == "Tersedia" && Mendatang(j))
+                    .ToList();
+                online = false;
+
+                if (jadwal.Count == 0)
+                    pesan = hasilJadwal.Pesan;
+            }
+        }
+        else
+        {
+            // API mati: coba cepat bangun dosen dari konsultasi cache, lalu tampilkan jadwal cache.
+            var riwayat = (await Lokal.AmbilKonsultasiAsync())
+                .Where(k => k.MahasiswaId == id)
+                .ToList();
+            var dosenId = riwayat.Count > 0 ? riwayat[0].DosenId : 0;
+
+            if (dosenId == 0)
+            {
+                gagalMuat = true;
+                pesan = hasilMahasiswa.Pesan;
+            }
+            else
+            {
+                online = false;
+                jadwal = (await Lokal.AmbilJadwalAsync())
+                    .Where(j => j.DosenId == dosenId && j.StatusJadwal == "Tersedia" && Mendatang(j))
+                    .ToList();
+            }
+        }
+
+        loading = false;
+    }
+
+    private void Ajukan(int jadwalId)
+    {
+        Nav.NavigateTo($"mahasiswa/ajukan?id={jadwalId}");
+    }
+
+    private static string Jam(JadwalKonsultasiModel j) =>
+        $"{j.JamMulai?.ToString("HH:mm") ?? "--:--"} - {j.JamSelesai?.ToString("HH:mm") ?? "--:--"}";
+
+    private static string MetodeLabel(string? metode) =>
+        metode == "TatapMuka" ? "Tatap Muka" : "Online";
+
+    private static bool Mendatang(JadwalKonsultasiModel j)
+    {
+        if (!j.Tanggal.HasValue || !j.JamMulai.HasValue)
+            return false;
+
+        var hariIni = DateOnly.FromDateTime(DateTime.Now);
+        var jam = TimeOnly.FromDateTime(DateTime.Now);
+        return j.Tanggal.Value > hariIni ||
+            (j.Tanggal.Value == hariIni && j.JamMulai.Value > jam);
+    }
+}

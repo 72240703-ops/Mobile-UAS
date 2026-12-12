@@ -1,3 +1,32 @@
+// ============================================================================
+// PENJELASAN FILE: Program.cs (AcademicApi)             [BAGIAN 1: AcademicApi]
+// Sumber penjelasan: penjelasanmobile.docx
+// ----------------------------------------------------------------------------
+// Fungsi Utama:
+//   Ini adalah "nyawa" dari API. Semua konfigurasi ada di sini.
+//   Method ini yang pertama kali jalan saat API di-start.
+//
+//   using statements .............................. import namespace
+//   WebApplication.CreateBuilder(args) ............ buat aplikasi web
+//   UseUrls("http://0.0.0.0:5080") ................ listen di semua IP, port 5080
+//                                                  (agar bisa diakses device mobile)
+//   AddControllers() + ConfigureApiBehaviorOptions . daftarkan controller +
+//                                                  custom error response { pesan }
+//   AddOpenApi() .................................. OpenAPI (Swagger) bawaan .NET
+//   AddDbContext<AcademicDbContext> (UseSqlite) .... daftarkan DbContext + SQLite
+//   AddCors("AllowAll") ........................... CORS policy AllowAll
+//   builder.Build() ............................... build aplikasi
+//   using (var scope = ...) Database.Migrate() ..... jalankan migration + seed data
+//   app.Environment.IsDevelopment() -> MapOpenApi()  OpenAPI hanya di dev
+//   app.UseCors / UseAuthorization / UseStaticFiles / MapControllers .. middleware
+//   app.Run() ..................................... jalankan aplikasi
+//
+//   Alur startup migration:
+//     Program.cs -> context.Database.Migrate()
+//     -> cek __EFMigrationsHistory: migration SeedData15 sudah belum?
+//     -> belum  -> eksekusi Up()  : CREATE TABLE + INSERT 15+15 data + CREATE INDEX
+//     -> sudah  -> skip
+// ============================================================================
 using AcademicApi.Data;
 using AcademicApi.Models;
 using Microsoft.AspNetCore.Mvc;

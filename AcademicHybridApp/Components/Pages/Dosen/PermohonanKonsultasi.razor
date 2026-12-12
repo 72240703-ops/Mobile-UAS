@@ -1,0 +1,244 @@
+@* ============================================================================
+   PENJELASAN FILE: Components/Pages/Dosen/PermohonanKonsultasi.razor
+   [BAGIAN 2: HybridApp]
+   Sumber penjelasan: Project_Akhir_Semester_Pemrograman_Mobile_Blazor_Hybrid.pdf
+   ---------------------------------------------------------------------------
+   Fungsi Utama:
+     Daftar permohonan konsultasi mahasiswa bimbingan dosen aktif (PDF 9.2).
+     Dosen dapat menyetujui, menolak (disertai alasan via modal), atau membuka
+     detail lengkap untuk mengisi catatan dan menyelesaikan konsultasi.
+   ========================================================================== *@
+@page "/dosen/permohonan"
+@inject SesiService Sesi
+@inject KonsultasiService KonsultasiSvc
+@inject KoneksiService Koneksi
+@inject HttpClient Http
+
+<div class="hal-judul">
+    <div class="hal-ikon">📨</div>
+    <div class="hal-judul-teks">
+        <h2>Permohonan Konsultasi</h2>
+        <p class="hal-sub">Permohonan mahasiswa bimbingan Anda.</p>
+    </div>
+    <IndikatorKoneksi Online="@online" />
+</div>
+
+@if (!Sesi.DosenAktif)
+{
+    <div class="notif notif-peringatan">
+        Dosen belum dipilih. <a href="pilih-pengguna">Pilih dosen atau mahasiswa</a>.
+    </div>
+}
+else if (loading)
+{
+    <p class="info">Memuat permohonan...</p>
+}
+else if (gagalMuat)
+{
+    <div class="notif notif-gagal">@pesan</div>
+    <button class="btn btn-utama" @onclick="MuatData">Coba Lagi</button>
+}
+else
+{
+    @if (pesan != null)
+    {
+        <Notifikasi Pesan="@pesan" Sukses="@pesanSukses" OnTutup="@(() => pesan = null)" />
+    }
+
+    <div class="toolbar">
+        <span class="lencana">@konsultasi.Count permohonan</span>
+        <select class="input filter-status" @bind="filterStatus">
+            <option value="">Semua Status</option>
+            <option value="Diajukan">Menunggu</option>
+            <option value="Disetujui">Disetujui</option>
+            <option value="Selesai">Selesai</option>
+            <option value="Dibatalkan">Dibatalkan</option>
+        </select>
+        <button class="btn btn-aksen" @onclick="MuatData">Muat Ulang</button>
+    </div>
+
+    @if (!konsultasiTampil.Any())
+    {
+        <p class="info">Tidak ada permohonan dengan status yang dipilih.</p>
+    }
+    else
+    {
+        <div class="daftar-konsultasi">
+            @foreach (var k in konsultasiTampil)
+            {
+                <div class="detail-kotak konsultasi-item">
+                    <div class="antrean-judul">
+                        <BadgeStatus Status="@k.StatusKonsultasi" Jenis="konsultasi" />
+                        <span class="koneksi-waktu">@k.TanggalJadwal.ToString("dd/MM/yyyy")</span>
+                    </div>
+                    <h3 style="margin:10px 0 4px">@k.NamaMahasiswa</h3>
+                    <p><span class="label">NIM:</span> @k.Nim</p>
+                    <p><span class="label">Topik:</span> @k.Topik</p>
+                    <p><span class="label">Waktu:</span> @($"{k.JamMulai:HH:mm} - {k.JamSelesai:HH:mm}")</p>
+                    <p><span class="label">Lokasi:</span> @k.Lokasi</p>
+
+                    <div class="form-tombol" style="margin-top:10px; justify-content:flex-start; flex-wrap:wrap">
+                        <a href="dosen/permohonan/@k.KonsultasiId" class="btn btn-kecil btn-edit">Detail</a>
+                        @if (k.StatusKonsultasi == "Diajukan")
+                        {
+                            <button class="btn btn-kecil" style="background:var(--grad-hijau); color:#fff"
+                                    @onclick="() => Setuju(k)" disabled="@sedangAksi">Setujui</button>
+                            <button class="btn btn-kecil btn-bahaya"
+                                    @onclick="() => BukaTolak(k)" disabled="@sedangAksi">Tolak</button>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    }
+
+    @if (tolakBuka)
+    {
+        <div class="modal-latar">
+            <div class="modal-kotak">
+                <h3>Tolak Konsultasi</h3>
+                <p>Berikan alasan penolakan untuk mahasiswa.</p>
+
+                <div class="form-grup">
+                    <label>Alasan Penolakan</label>
+                    <InputTextArea @bind-Value="alasan" class="input" rows="4" />
+                    @if (!string.IsNullOrEmpty(alasanError))
+                    {
+                        <div class="validation-message">@alasanError</div>
+                    }
+                </div>
+
+                <div class="modal-tombol">
+                    <button class="btn btn-batal" @onclick="() => tolakBuka = false" disabled="@sedangAksi">Batal</button>
+                    <button class="btn btn-bahaya" @onclick="KonfirmasiTolak" disabled="@sedangAksi">
+                        @(sedangAksi ? "Memproses..." : "Tolak Konsultasi")
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+}
+
+@code {
+    private bool loading = true;
+    private bool gagalMuat;
+    private bool online = true;
+    private bool sedangAksi;
+    private bool tolakBuka;
+    private int tolakId;
+    private string alasan = "";
+    private string alasanError = "";
+    private string? pesan;
+    private bool pesanSukses;
+    private List<KonsultasiModel> konsultasi = new();
+    private string filterStatus = "";
+
+    private IEnumerable<KonsultasiModel> konsultasiTampil => konsultasi
+        .Where(k => string.IsNullOrWhiteSpace(filterStatus)
+            || (filterStatus == "Dibatalkan"
+                ? k.StatusKonsultasi is "Dibatalkan" or "Ditolak"
+                : k.StatusKonsultasi == filterStatus))
+        .OrderBy(k => UrutanStatus(k.StatusKonsultasi))
+        .ThenBy(k => k.TanggalJadwal)
+        .ThenBy(k => k.JamMulai);
+
+    private static int UrutanStatus(string status) => status switch
+    {
+        "Diajukan" => 0,
+        "Disetujui" => 1,
+        "Selesai" => 2,
+        "Ditolak" or "Dibatalkan" => 3,
+        _ => 4
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Sesi.DosenAktif)
+            await MuatData();
+        else
+            loading = false;
+    }
+
+    private async Task MuatData()
+    {
+        loading = true;
+        gagalMuat = false;
+        pesan = null;
+
+        var hasil = await KonsultasiSvc.GetByDosenAsync(Sesi.DosenId);
+        if (hasil.Sukses)
+        {
+            konsultasi = hasil.Data!;
+            online = true;
+        }
+        else
+        {
+            gagalMuat = true;
+            online = false;
+            pesan = hasil.Pesan;
+        }
+
+        loading = false;
+    }
+
+    private async Task Setuju(KonsultasiModel k)
+    {
+        if (sedangAksi) return;
+        sedangAksi = true;
+        pesan = null;
+
+        var hasil = await KonsultasiSvc.SetujuiAsync(k.KonsultasiId, Sesi.DosenId);
+        sedangAksi = false;
+
+        if (hasil.Sukses)
+        {
+            pesan = "Permohonan disetujui.";
+            pesanSukses = true;
+            await MuatData();
+        }
+        else
+        {
+            pesan = hasil.Pesan;
+            pesanSukses = false;
+        }
+    }
+
+    private void BukaTolak(KonsultasiModel k)
+    {
+        tolakId = k.KonsultasiId;
+        alasan = "";
+        alasanError = "";
+        tolakBuka = true;
+    }
+
+    private async Task KonfirmasiTolak()
+    {
+        if (sedangAksi) return;
+
+        if (string.IsNullOrWhiteSpace(alasan))
+        {
+            alasanError = "Alasan penolakan wajib diisi.";
+            return;
+        }
+
+        sedangAksi = true;
+        alasanError = "";
+        pesan = null;
+
+        var hasil = await KonsultasiSvc.TolakAsync(tolakId, alasan.Trim(), Sesi.DosenId);
+        sedangAksi = false;
+        tolakBuka = false;
+
+        if (hasil.Sukses)
+        {
+            pesan = "Permohonan ditolak.";
+            pesanSukses = true;
+            await MuatData();
+        }
+        else
+        {
+            pesan = hasil.Pesan;
+            pesanSukses = false;
+        }
+    }
+}

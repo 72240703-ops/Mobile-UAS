@@ -1,3 +1,19 @@
+// ============================================================================
+// PENJELASAN FILE: Services/ApiHelper.cs              [BAGIAN 2: AcademicHybridApp]
+// Sumber penjelasan: penjelasanmobile.docx
+// ----------------------------------------------------------------------------
+// Fungsi Utama:
+//   Helper untuk membaca pesan error dari HTTP response.
+//
+//   using System.Net.Http.Json ......... utility untuk parse JSON
+//   using AcademicHybridApp.Models ..... namespace model (ErrorResponse)
+//   public static class ApiHelper ....... class static: tidak perlu di-instantiate
+//   PesanApiMati (const string) ........ pesan default kalau API tidak bisa dihubungi
+//   BacaPesanErrorAsync(response) ....... method untuk membaca pesan error dari response API
+//     -> ReadFromJsonAsync<ErrorResponse>() : parse JSON dari response
+//     -> kalau ada pesan -> return pesan error
+//     -> kalau tidak bisa parse JSON -> pesan umum dengan kode status
+// ============================================================================
 using System.Net.Http.Json;
 using AcademicHybridApp.Models;
 

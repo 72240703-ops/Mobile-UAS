@@ -1,3 +1,25 @@
+@* ==========================================================================
+   PENJELASAN FILE: Components/Pages/Mahasiswa/MahasiswaForm.razor  [BAGIAN 2]
+   Sumber penjelasan: penjelasanmobile.docx
+   --------------------------------------------------------------------------
+   Fungsi Utama:
+     Form untuk menambah atau mengedit mahasiswa.
+     Dropdown dosen wali diisi dari API.
+
+     @page "/mahasiswa/tambah" ............ route tambah (Id = 0)
+     @page "/mahasiswa/edit/{Id:int}" ..... route edit (Id > 0)
+     @inject MahasiswaService ............ service API mahasiswa
+     @inject DosenService ................ service API dosen (dropdown dosen wali)
+     @inject NotifikasiService ........... pesan sukses antar halaman
+     @inject NavigationManager ........... pindah halaman setelah simpan
+
+     ModeEdit => Id > 0 ................ true = edit, false = tambah
+     OnInitializedAsync() ............... 1. isi dropdown dosen dari API
+                                         2. kalau edit: load data mahasiswa
+     Simpan() ........................... panggil UbahAsync / TambahAsync
+     <EditForm> + DataAnnotationsValidator .. validasi otomatis dari MahasiswaModel
+     Field: NIM, Nama, Email, Angkatan (InputNumber), Dosen Wali (dropdown)
+   ========================================================================== *@
 @page "/mahasiswa/tambah"
 @page "/mahasiswa/edit/{Id:int}"
 @inject MahasiswaService MahasiswaSvc
@@ -76,20 +98,22 @@ else
 }
 
 @code {
+    // Id dari URL: 0 = tambah, > 0 = edit
     [Parameter] public int Id { get; set; }
 
-    private MahasiswaModel model = new();
-    private List<DosenModel> daftarDosen = new();
+    private MahasiswaModel model = new();          // objek mahasiswa untuk form
+    private List<DosenModel> daftarDosen = new();  // daftar dosen untuk dropdown dosen wali
     private bool loading = true;
     private bool dataSiap;
     private bool menyimpan;
     private string? pesan;
 
+    // Mode edit kalau Id > 0. Kalau Id = 0 -> mode tambah.
     private bool ModeEdit => Id > 0;
 
     protected override async Task OnInitializedAsync()
     {
-        // 1. Isi dropdown dari API dosen
+        // 1. Isi dropdown dosen wali dari API dosen
         var hasilDosen = await DosenSvc.GetAllAsync();
         if (!hasilDosen.Sukses)
         {
@@ -99,7 +123,7 @@ else
         }
         daftarDosen = hasilDosen.Data!;
 
-        // 2. Jika mode edit, muat data mahasiswa
+        // 2. Jika mode edit, muat data mahasiswa dari API
         if (ModeEdit)
         {
             var hasil = await MahasiswaSvc.GetByIdAsync(Id);
@@ -116,6 +140,7 @@ else
         loading = false;
     }
 
+    // Simpan data: panggil UbahAsync (edit) atau TambahAsync (tambah).
     private async Task Simpan()
     {
         menyimpan = true;
@@ -128,6 +153,7 @@ else
 
         if (hasil.Sukses)
         {
+            // Simpan pesan sukses, lalu kembali ke halaman daftar mahasiswa.
             Notif.Atur(hasil.Pesan, true);
             Nav.NavigateTo("mahasiswa");
         }

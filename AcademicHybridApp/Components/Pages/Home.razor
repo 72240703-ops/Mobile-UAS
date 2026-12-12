@@ -1,3 +1,19 @@
+@* ==========================================================================
+   PENJELASAN FILE: Components/Pages/Home.razor          [BAGIAN 2: AcademicHybridApp]
+   Sumber penjelasan: penjelasanmobile.docx
+   --------------------------------------------------------------------------
+   Fungsi Utama:
+     Dashboard beranda. Menampilkan statistik sederhana:
+     -> kartu Total Dosen, Total Mahasiswa, Total Program Studi
+     -> kartu jumlah mahasiswa per angkatan
+
+     @page "/" ................... route halaman beranda
+     @inject DosenService ........ ambil data dosen
+     @inject MahasiswaService .... ambil data mahasiswa
+     loading / pesanError ....... kondisi loading / gagal / siap
+     MuatData() ................. hitung statistik dari daftar dosen & mahasiswa
+     mahasiswaPerAngkatan ....... GroupBy angkatan -> jumlah per angkatan
+   ========================================================================== *@
 @page "/"
 @inject DosenService DosenSvc
 @inject MahasiswaService MahasiswaSvc
@@ -69,6 +85,7 @@ else
         loading = true;
         pesanError = null;
 
+        // Ambil dua-duanya sekali jalan, lalu hitung statistik di sisi client.
         var dosen = await DosenSvc.GetAllAsync();
         var mahasiswa = await MahasiswaSvc.GetAllAsync();
 
@@ -80,7 +97,8 @@ else
         {
             jumlahDosen = dosen.Data!.Count;
             jumlahMahasiswa = mahasiswa.Data!.Count;
-            totalProdi = dosen.Data.Select(d => d.Prodi).Distinct().Count();
+            totalProdi = dosen.Data.Select(d => d.Prodi).Distinct().Count(); // prodi dihitung dari data dosen
+            // Kelompokkan mahasiswa berdasarkan angkatan, lalu hitung jumlah per angkatan.
             mahasiswaPerAngkatan = mahasiswa.Data
                 .GroupBy(m => m.Angkatan)
                 .OrderBy(g => g.Key)

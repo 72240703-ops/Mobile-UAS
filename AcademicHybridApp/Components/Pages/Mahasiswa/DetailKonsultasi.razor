@@ -1,0 +1,382 @@
+@* ============================================================================
+   PENJELASAN FILE: Components/Pages/Mahasiswa/DetailKonsultasi.razor
+   [BAGIAN 2: HybridApp]
+   Sumber penjelasan: Project_Akhir_Semester_Pemrograman_Mobile_Blazor_Hybrid.pdf
+   ---------------------------------------------------------------------------
+   Fungsi Utama:
+     Detail konsultasi (PDF 9.1): jadwal, dosen/mahasiswa, topik/deskripsi,
+     alasan penolakan, catatan dosen, dan check-in. Bila status Disetujui,
+     metode TatapMuka, dan belum check-in, tampilkan tombol "Ambil Lokasi"
+     dan "Check-in" memakai Geolocation + permission Android. Bila API
+     offline, koordinat disimpan sebagai antrean sinkronisasi.
+   ========================================================================== *@
+@page "/mahasiswa/konsultasi/{Id:int}"
+@inject SesiService Sesi
+@inject KonsultasiService KonsultasiSvc
+@inject LocalStorageService Lokal
+
+<div class="hal-judul">
+    <div class="hal-ikon">📍</div>
+    <div class="hal-judul-teks">
+        <h2>Detail Konsultasi</h2>
+        <p class="hal-sub">@((konsultasi?.Topik ?? "Memuat konsultasi..."))</p>
+    </div>
+    @if (konsultasi != null)
+    {
+        <BadgeStatus Status="@konsultasi.StatusKonsultasi" Jenis="konsultasi" />
+    }
+</div>
+
+@if (!Sesi.MahasiswaAktif)
+{
+    <div class="notif notif-peringatan">
+        Pengguna belum dipilih. <a href="pilih-pengguna">Pilih mahasiswa atau dosen</a>.
+    </div>
+}
+else if (loading)
+{
+    <p class="info">Memuat detail konsultasi...</p>
+}
+else if (gagalMuat)
+{
+    <div class="notif notif-gagal">@pesan</div>
+    <button class="btn btn-utama" @onclick="MuatData">Coba Lagi</button>
+}
+else if (konsultasi == null)
+{
+    <div class="notif notif-gagal">Konsultasi dengan ID @Id tidak ditemukan.</div>
+    <a href="mahasiswa/konsultasi-saya" class="btn btn-batal">Kembali ke Konsultasi Saya</a>
+}
+else
+{
+    @if (!online)
+    {
+        <div class="notif notif-peringatan">
+            Mode offline: menampilkan cache data konsultasi terakhir.
+        </div>
+    }
+
+    @if (pesan != null)
+    {
+        <Notifikasi Pesan="@pesan" Sukses="@pesanSukses" OnTutup="@(() => pesan = null)" />
+    }
+
+    <div class="detail-grid">
+        <div class="detail-kotak">
+            <h3>Jadwal</h3>
+            <p><span class="label">Tanggal:</span> @konsultasi.TanggalJadwal.ToString("dd MMMM yyyy")</p>
+            <p><span class="label">Jam:</span> @($"{konsultasi.JamMulai:HH:mm} - {konsultasi.JamSelesai:HH:mm}")</p>
+            <p><span class="label">Metode:</span> @(konsultasi.Metode == "TatapMuka" ? "Tatap Muka" : "Online")</p>
+            <p><span class="label">Lokasi:</span> @konsultasi.Lokasi</p>
+        </div>
+
+        <div class="detail-kotak">
+            <h3>Dosen &amp; Mahasiswa</h3>
+            <p><span class="label">Dosen:</span> @konsultasi.NamaDosen</p>
+            <p><span class="label">Mahasiswa:</span> @konsultasi.NamaMahasiswa (@konsultasi.Nim)</p>
+            <p><span class="label">Diajukan:</span> @konsultasi.TanggalPengajuan.ToString("dd/MM/yyyy HH:mm")</p>
+        </div>
+
+        <div class="detail-kotak">
+            <h3>Permohonan</h3>
+            <p><span class="label">Topik:</span> @konsultasi.Topik</p>
+            <p class="kotak-isi">@konsultasi.Deskripsi</p>
+        </div>
+
+        <div class="detail-kotak">
+            <h3>Hasil / Penolakan</h3>
+            @if (!string.IsNullOrWhiteSpace(konsultasi.AlasanPenolakan))
+            {
+                <p><span class="label">Alasan penolakan:</span> @konsultasi.AlasanPenolakan</p>
+            }
+            @if (!string.IsNullOrWhiteSpace(konsultasi.CatatanDosen))
+            {
+                <p><span class="label">Catatan dosen:</span> @konsultasi.CatatanDosen</p>
+            }
+            @if (string.IsNullOrWhiteSpace(konsultasi.AlasanPenolakan) && string.IsNullOrWhiteSpace(konsultasi.CatatanDosen))
+            {
+                <p class="label">Belum ada catatan dosen.</p>
+            }
+            <p><span class="label">Check-in:</span> @CheckInTeks()</p>
+            @if (konsultasi.WaktuCheckIn.HasValue)
+            {
+                <p><span class="label">Koordinat:</span>
+                    @konsultasi.LatitudeCheckIn?.ToString("0.0000") + ", " + konsultasi.LongitudeCheckIn?.ToString("0.0000")
+                    (@($"{konsultasi.AkurasiLokasi:F0} m"))
+                </p>
+            }
+        </div>
+    </div>
+
+    @if (checkInMenungguSinkron)
+    {
+        <div class="notif notif-peringatan" style="margin-bottom:16px">
+            Lokasi sudah tersimpan di perangkat dan menunggu dikirim ke server.
+            Buka <a href="mahasiswa/sinkronisasi">Sinkronisasi</a> saat koneksi tersedia.
+        </div>
+    }
+    else if (BolehCheckIn)
+    {
+        <div class="detail-kotak" style="margin-bottom:16px">
+            <h3>Check-in Lokasi</h3>
+            <p class="label">
+                Tombol ini hanya muncul untuk jadwal tatap muka berstatus Disetujui
+                yang belum check-in (PDF 7).
+            </p>
+
+            @if (pesanLokasi != null)
+            {
+                <div class="notif notif-peringatan" style="margin:10px 0">@pesanLokasi</div>
+            }
+
+            @if (lokasi != null)
+            {
+                <p class="label" style="margin-top:10px">Lokasi terambil:</p>
+                <p>
+                    Lat @lokasi.Latitude.ToString("0.0000"), Lon @lokasi.Longitude.ToString("0.0000")
+                    @if (lokasi.AkurasiLokasi.HasValue)
+                    {
+                        <span>• Akurasi @lokasi.AkurasiLokasi.Value.ToString("0") m</span>
+                    }
+                </p>
+            }
+
+            <div class="form-tombol" style="margin-top:10px">
+                <button class="btn btn-aksen" @onclick="AmbilLokasiAsync" disabled="@(mengambilLokasi || mengirimCheckIn)">
+                    @(mengambilLokasi ? "Mengambil lokasi..." : "Ambil Lokasi")
+                </button>
+                <button class="btn btn-utama" @onclick="KirimCheckInAsync" disabled="@(mengirimCheckIn || mengambilLokasi)">
+                    @(mengirimCheckIn ? "Mengirim check-in..." : "Check-in")
+                </button>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="notif notif-peringatan" style="margin-bottom:16px">
+            @InfoCheckIn()
+        </div>
+    }
+
+    <div class="form-tombol">
+        <a href="mahasiswa/konsultasi-saya" class="btn btn-batal">Kembali</a>
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private KonsultasiModel? konsultasi;
+    private bool loading = true;
+    private bool gagalMuat;
+    private bool online = true;
+    private string? pesan;
+    private bool pesanSukses;
+    private bool mengambilLokasi;
+    private bool mengirimCheckIn;
+    private bool checkInMenungguSinkron;
+    private CheckInModel? lokasi;
+    private string? pesanLokasi;
+
+    private bool BolehCheckIn => konsultasi != null
+        && konsultasi.StatusKonsultasi == "Disetujui"
+        && konsultasi.Metode == "TatapMuka"
+        && konsultasi.WaktuCheckIn == null
+        && !checkInMenungguSinkron;
+
+    private string CheckInTeks() => konsultasi?.WaktuCheckIn.HasValue == true
+        ? $" {konsultasi.WaktuCheckIn.Value:dd/MM/yyyy HH:mm}"
+        : " Belum check-in";
+
+    private string InfoCheckIn()
+    {
+        if (konsultasi == null)
+            return "";
+
+        if (konsultasi.WaktuCheckIn.HasValue)
+            return $"Konsultasi ini sudah check-in pada {konsultasi.WaktuCheckIn.Value:dd/MM/yyyy HH:mm}.";
+
+        if (konsultasi.Metode != "TatapMuka")
+            return "Check-in hanya tersedia untuk jadwal tatap muka (jadwal ini Online).";
+
+        return "Check-in hanya tersedia untuk konsultasi berstatus Disetujui.";
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Sesi.MahasiswaAktif)
+        {
+            loading = false;
+            return;
+        }
+
+        await MuatData();
+    }
+
+    private async Task MuatData()
+    {
+        loading = true;
+        gagalMuat = false;
+        pesan = null;
+
+        var hasil = await KonsultasiSvc.GetByIdAsync(Id);
+
+        if (hasil.Sukses && hasil.Data != null)
+        {
+            konsultasi = hasil.Data;
+            checkInMenungguSinkron = await Lokal.AdaAntreanAktifAsync("CheckIn", Id);
+            online = true;
+            await SimpanCacheAsync(konsultasi);
+        }
+        else
+        {
+            var cache = await Lokal.AmbilKonsultasiAsync();
+            konsultasi = cache.FirstOrDefault(x => x.KonsultasiId == Id &&
+                x.MahasiswaId == Sesi.MahasiswaId);
+            online = false;
+            checkInMenungguSinkron = await Lokal.AdaAntreanAktifAsync("CheckIn", Id);
+
+            if (konsultasi == null)
+            {
+                gagalMuat = true;
+                pesan = hasil.Pesan;
+            }
+        }
+
+        loading = false;
+    }
+
+    private async Task SimpanCacheAsync(KonsultasiModel data)
+    {
+        var semua = await Lokal.AmbilKonsultasiAsync();
+        var index = semua.FindIndex(x => x.KonsultasiId == data.KonsultasiId);
+        if (index >= 0)
+            semua[index] = data;
+        else
+            semua.Add(data);
+
+        await Lokal.SimpanKonsultasiAsync(semua);
+    }
+
+    private async Task AmbilLokasiAsync()
+    {
+        if (mengambilLokasi || mengirimCheckIn)
+            return;
+
+        mengambilLokasi = true;
+        pesanLokasi = null;
+
+        try
+        {
+            var status = await Permissions.CheckStatusAsync<Permissions.LocationWhenInUse>();
+            if (status != PermissionStatus.Granted)
+                status = await Permissions.RequestAsync<Permissions.LocationWhenInUse>();
+
+            if (status != PermissionStatus.Granted)
+            {
+                pesanLokasi = "Izin lokasi belum diberikan. Aktifkan izin lokasi pada setting perangkat, lalu coba lagi.";
+                return;
+            }
+
+            var request = new GeolocationRequest(
+                GeolocationAccuracy.Medium,
+                TimeSpan.FromSeconds(10));
+            var posisi = await Geolocation.Default.GetLocationAsync(request);
+            if (posisi == null)
+            {
+                pesanLokasi = "Tidak dapat memperoleh lokasi. Pastikan GPS/jaringan aktif, lalu coba lagi.";
+                return;
+            }
+
+            if (posisi.Latitude < -90 || posisi.Latitude > 90 ||
+                posisi.Longitude < -180 || posisi.Longitude > 180)
+            {
+                pesanLokasi = "Koordinat lokasi tidak valid.";
+                return;
+            }
+
+            if (posisi.Accuracy.HasValue && posisi.Accuracy.Value <= 0)
+            {
+                pesanLokasi = "Akurasi lokasi tidak valid.";
+                return;
+            }
+
+            lokasi = new CheckInModel
+            {
+                WaktuCheckIn = DateTime.Now,
+                Latitude = posisi.Latitude,
+                Longitude = posisi.Longitude,
+                AkurasiLokasi = posisi.Accuracy
+            };
+        }
+        catch (FeatureNotEnabledException)
+        {
+            pesanLokasi = "Layanan lokasi perangkat sedang mati. Aktifkan GPS/lokasi, lalu coba lagi.";
+        }
+        catch (PermissionException)
+        {
+            pesanLokasi = "Izin lokasi ditolak. Izinkan akses lokasi saat aplikasi digunakan melalui Pengaturan perangkat.";
+        }
+        catch (OperationCanceledException)
+        {
+            pesanLokasi = "Pengambilan lokasi terlalu lama. Pastikan GPS aktif dan coba lagi.";
+        }
+        catch (Exception)
+        {
+            pesanLokasi = "Gagal membaca lokasi. Periksa izin dan layanan lokasi perangkat.";
+        }
+        finally
+        {
+            mengambilLokasi = false;
+        }
+    }
+
+    private async Task KirimCheckInAsync()
+    {
+        if (mengirimCheckIn || konsultasi == null)
+            return;
+
+        if (lokasi == null)
+        {
+            await AmbilLokasiAsync();
+            if (lokasi == null)
+                return;
+        }
+
+        mengirimCheckIn = true;
+        pesan = null;
+
+        var data = new CheckInModel
+        {
+            WaktuCheckIn = lokasi!.WaktuCheckIn ?? DateTime.Now,
+            MahasiswaId = Sesi.MahasiswaId,
+            Latitude = lokasi.Latitude,
+            Longitude = lokasi.Longitude,
+            AkurasiLokasi = lokasi.AkurasiLokasi
+        };
+
+        var hasil = await KonsultasiSvc.CheckInAsync(konsultasi.KonsultasiId, data, Sesi.MahasiswaId);
+        mengirimCheckIn = false;
+
+        if (hasil.Sukses && hasil.Data != null)
+        {
+            konsultasi = hasil.Data;
+            await SimpanCacheAsync(konsultasi);
+            pesan = "Check-in berhasil. Terima kasih telah melakukan check-in.";
+            pesanSukses = true;
+        }
+        else if (hasil.Pesan == ApiHelper.PesanApiMati)
+        {
+            if (!await Lokal.AdaAntreanAktifAsync("CheckIn", konsultasi.KonsultasiId))
+                await Lokal.TambahAntreanAsync("Konsultasi", konsultasi.KonsultasiId, "CheckIn", data);
+            checkInMenungguSinkron = true;
+            pesan = "Lokasi berhasil diambil, tetapi API tidak tersedia. Check-in disimpan sebagai antrean dan akan dikirim saat online.";
+            pesanSukses = true;
+        }
+        else
+        {
+            pesan = hasil.Pesan;
+            pesanSukses = false;
+        }
+    }
+}

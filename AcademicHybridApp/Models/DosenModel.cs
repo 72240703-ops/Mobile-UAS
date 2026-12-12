@@ -1,3 +1,19 @@
+// ============================================================================
+// PENJELASAN FILE: Models/DosenModel.cs               [BAGIAN 2: AcademicHybridApp]
+// Sumber penjelasan: penjelasanmobile.docx
+// ----------------------------------------------------------------------------
+// Fungsi Utama:
+//   Representasi dosen di frontend. Dipakai untuk form binding dan display tabel.
+//   Validasi di sini LEBIH KETAT dari backend (ada RegularExpression untuk nama).
+//
+//   DosenId ................. ID dosen (primary key)
+//   Nidn .................... [Required] + [StringLength(20)]
+//   NamaDosen ............... [Required] + [StringLength(100)] +
+//                             [RegularExpression(^[a-zA-Z\s\.,'\-]+$)]
+//                             -> hanya huruf, spasi, titik, koma, tanda petik
+//   Email ................... [Required] + [EmailAddress] + [StringLength(100)]
+//   Prodi ................... [Required] + [StringLength(100)]
+// ============================================================================
 using System.ComponentModel.DataAnnotations;
 
 namespace AcademicHybridApp.Models;

@@ -1,3 +1,37 @@
+@* ==========================================================================
+   PENJELASAN FILE: Components/Pages/Mahasiswa/MahasiswaList.razor  [BAGIAN 2]
+   Sumber penjelasan: penjelasanmobile.docx
+   --------------------------------------------------------------------------
+   Fungsi Utama:
+     Halaman daftar mahasiswa. Ada search + 2 filter (dosen wali dan angkatan).
+
+     @page "/mahasiswa" ................. route halaman
+     @inject MahasiswaService, DosenService, NotifikasiService ... service yang dipakai
+     <div class="hal-judul"> .......... header halaman
+     <div class="toolbar"> ............ tombol Tambah + input pencarian
+     <div class="filter-grup"> ........ filter dropdown (dosen wali + angkatan)
+                                        + tombol reset
+     kondisi loading/gagal/kosong .... pesan sesuai state
+     <table> ......................... tabel: NIM, Nama, Email, Angkatan,
+                                        Dosen Wali, Aksi
+     <KonfirmasiHapus ... /> ......... modal konfirmasi hapus
+
+     @code { ... }
+     daftar/loading/gagalMuat ...... variabel state halaman
+     daftarDosen/daftarAngkatan/dosenTerpilih/angkatanTerpilih ... filter
+     adaFilterAktif ................. true kalau ada filter yang aktif
+     OnInitializedAsync() ........... dipanggil otomatis saat halaman dimuat
+     MuatOpsiFilter() ................ fetch dosen -> isi dropdown dosen wali;
+                                        fetch semua mahasiswa -> ambil angkatan
+                                        yang berbeda (distinct) -> isi dropdown angkatan
+     ResetFilter() ................... clear semua filter + fetch ulang
+     MuatData() ...................... panggil API dengan 3 parameter
+                                        (kataCari, dosenTerpilih, angkatanTerpilih);
+                                        API memfilter di sisi server
+     TekanTombol() ................... cari kalau tekan Enter
+     Inisial() ....................... buat inisial nama untuk avatar
+     MintaHapus/BatalHapus/HapusSekarang ... logika hapus dengan konfirmasi
+   ========================================================================== *@
 @page "/mahasiswa"
 @inject MahasiswaService MahasiswaSvc
 @inject DosenService DosenSvc
@@ -128,11 +162,12 @@ else
     private MahasiswaModel? mahasiswaDihapus;
 
     // ===== Filter =====
-    private List<DosenModel> daftarDosen = new();
-    private List<int> daftarAngkatan = new();
+    private List<DosenModel> daftarDosen = new();   // isi dropdown "Semua Dosen Wali"
+    private List<int> daftarAngkatan = new();       // isi dropdown "Semua Angkatan"
     private int dosenTerpilih;     // 0 = semua dosen wali
     private int angkatanTerpilih;  // 0 = semua angkatan
 
+    // true kalau ada filter/pencarian yang aktif (dipakai untuk tombol Reset Filter)
     private bool adaFilterAktif =>
         dosenTerpilih > 0 || angkatanTerpilih > 0 || !string.IsNullOrWhiteSpace(kataCari);
 
@@ -149,11 +184,13 @@ else
     // Mengisi pilihan dropdown filter: daftar dosen wali + daftar angkatan yang ada.
     private async Task MuatOpsiFilter()
     {
+        // 1. Fetch semua dosen -> isi dropdown dosen wali.
         var hasilDosen = await DosenSvc.GetAllAsync();
         if (hasilDosen.Sukses)
             daftarDosen = hasilDosen.Data!;
 
-        // Ambil seluruh mahasiswa sekali saja, khusus untuk mengetahui angkatan yang tersedia.
+        // 2. Fetch semua mahasiswa sekali saja, lalu ambil angkatan yang
+        //    berbeda-beda (distinct) -> isi dropdown angkatan.
         var hasilSemua = await MahasiswaSvc.GetAllAsync();
         if (hasilSemua.Sukses)
             daftarAngkatan = hasilSemua.Data!
@@ -163,6 +200,7 @@ else
                 .ToList();
     }
 
+    // Clear semua filter + fetch ulang daftar.
     private async Task ResetFilter()
     {
         kataCari = "";
@@ -171,6 +209,8 @@ else
         await MuatData();
     }
 
+    // Panggil API dengan 3 parameter: kataCari, dosenTerpilih, angkatanTerpilih.
+    // API akan memfilter di sisi server.
     private async Task MuatData()
     {
         loading = true;
@@ -208,16 +248,20 @@ else
             : bagian[0][0].ToString();
     }
 
+    // === Logika hapus dengan konfirmasi ===
+    // 1. User klik Hapus  -> simpan objek yang akan dihapus, modal muncul
     private void MintaHapus(MahasiswaModel mahasiswa)
     {
         mahasiswaDihapus = mahasiswa;
     }
 
+    // 2. User klik Batal  -> tutup modal
     private void BatalHapus()
     {
         mahasiswaDihapus = null;
     }
 
+    // 3. User klik "Ya, Hapus" -> panggil API, tutup modal, muat ulang daftar
     private async Task HapusSekarang()
     {
         if (mahasiswaDihapus == null) return;

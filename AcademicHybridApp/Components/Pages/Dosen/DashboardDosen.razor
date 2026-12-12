@@ -1,0 +1,192 @@
+@* ============================================================================
+   PENJELASAN FILE: Components/Pages/Dosen/DashboardDosen.razor
+   [BAGIAN 2: HybridApp]
+   Sumber penjelasan: Project_Akhir_Semester_Pemrograman_Mobile_Blazor_Hybrid.pdf
+   ---------------------------------------------------------------------------
+   Fungsi Utama:
+     Dashboard dosen (PDF 9.2): jumlah permohonan Diajukan, jadwal mendatang,
+     dan total konsultasi. Data diambil dari API; bila API mati, cache SQLite
+     (filter dosen aktif) ditampilkan dengan indikator offline.
+   ========================================================================== *@
+@page "/dashboard-dosen"
+@inject SesiService Sesi
+@inject DosenService DosenSvc
+@inject JadwalKonsultasiService JadwalSvc
+@inject KonsultasiService KonsultasiSvc
+@inject LocalStorageService Lokal
+@inject KoneksiService Koneksi
+@inject HttpClient Http
+
+<div class="hal-judul">
+    <div class="hal-ikon">👨‍🏫</div>
+    <div class="hal-judul-teks">
+        <h2>Dashboard Dosen</h2>
+        <p class="hal-sub">@((dosen?.NamaDosen ?? "Dosen"))</p>
+    </div>
+    <IndikatorKoneksi Online="@online" />
+</div>
+
+@if (!Sesi.DosenAktif)
+{
+    <div class="notif notif-peringatan">
+        Pengguna belum dipilih. <a href="pilih-pengguna">Pilih dosen atau mahasiswa</a>.
+    </div>
+}
+else if (loading)
+{
+    <p class="info">Memuat data...</p>
+}
+else if (gagalMuat)
+{
+    <div class="notif notif-gagal">@pesan</div>
+    <button class="btn btn-utama" @onclick="MuatData">Coba Lagi</button>
+}
+else
+{
+    @if (!online)
+    {
+        <div class="notif notif-peringatan">
+            Mode offline: menampilkan data cache terakhir untuk dosen ini.
+        </div>
+    }
+
+    <div class="ringkasan-grid">
+        <div class="ringkasan">
+            <div class="ringkasan-label">Permohonan Diajukan</div>
+            <div class="ringkasan-nilai">@permohonanDiajukan</div>
+            <div class="ringkasan-detail">Menunggu persetujuan dosen</div>
+        </div>
+        <div class="ringkasan">
+            <div class="ringkasan-label">Jadwal Mendatang</div>
+            <div class="ringkasan-nilai">@jadwalMendatang</div>
+            <div class="ringkasan-detail">Tanggal sama atau setelah hari ini</div>
+        </div>
+        <div class="ringkasan">
+            <div class="ringkasan-label">Total Konsultasi</div>
+            <div class="ringkasan-nilai">@konsultasi.Count</div>
+            <div class="ringkasan-detail">Seluruh riwayat mahasiswa bimbingan</div>
+        </div>
+    </div>
+
+    <div class="toolbar">
+        <a href="dosen/jadwal-saya" class="btn btn-utama">Jadwal Saya</a>
+        <a href="dosen/permohonan" class="btn btn-aksen">Permohonan Konsultasi</a>
+    </div>
+
+    <h3 class="bagian-judul">Ringkasan Jadwal</h3>
+    @if (jadwal.Count == 0)
+    {
+        <p class="info">Belum ada jadwal konsultasi. Tambahkan jadwal pada halaman Jadwal Saya.</p>
+    }
+    else
+    {
+        <div class="tabel-bungkus">
+            <table class="tabel">
+                <thead>
+                    <tr>
+                        <th>Tanggal</th>
+                        <th>Jam</th>
+                        <th>Lokasi</th>
+                        <th>Status</th>
+                        <th>Aksi</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var j in jadwal.Take(5))
+                    {
+                        <tr>
+                            <td>@j.Tanggal?.ToString("dd/MM/yyyy")</td>
+                            <td>@($"{j.JamMulai:HH:mm} - {j.JamSelesai:HH:mm}")</td>
+                            <td>@j.Lokasi</td>
+                            <td><BadgeStatus Status="@j.StatusJadwal" Jenis="jadwal" /></td>
+                            <td>
+                                <a href="dosen/jadwal-saya" class="btn btn-kecil btn-edit">Kelola</a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    private bool loading = true;
+    private bool gagalMuat;
+    private bool online = true;
+    private string? pesan;
+    private DosenModel? dosen;
+    private List<JadwalKonsultasiModel> jadwal = new();
+    private List<KonsultasiModel> konsultasi = new();
+
+    private int permohonanDiajukan => konsultasi.Count(k => k.StatusKonsultasi == "Diajukan");
+    private int jadwalMendatang => jadwal.Count(JadwalMasihAkanDatang);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Sesi.DosenAktif)
+            await MuatData();
+        else
+            loading = false;
+    }
+
+    private async Task MuatData()
+    {
+        loading = true;
+        gagalMuat = false;
+        pesan = null;
+
+        var id = Sesi.DosenId;
+        var hasilDosen = await DosenSvc.GetByIdAsync(id);
+        var hasilJadwal = await JadwalSvc.GetByDosenAsync(id);
+        var hasilKonsultasi = await KonsultasiSvc.GetByDosenAsync(id);
+
+        online = hasilDosen.Sukses && hasilJadwal.Sukses && hasilKonsultasi.Sukses;
+
+        if (hasilJadwal.Sukses)
+        {
+            jadwal = hasilJadwal.Data!;
+            await Lokal.SimpanJadwalAsync(jadwal);
+        }
+        else
+        {
+            jadwal = (await Lokal.AmbilJadwalAsync())
+                .Where(j => j.DosenId == id)
+                .ToList();
+        }
+
+        if (hasilKonsultasi.Sukses)
+        {
+            konsultasi = hasilKonsultasi.Data!;
+            await Lokal.SimpanKonsultasiAsync(konsultasi);
+        }
+        else
+        {
+            konsultasi = (await Lokal.AmbilKonsultasiAsync())
+                .Where(k => k.DosenId == id)
+                .ToList();
+        }
+
+        if (hasilDosen.Sukses)
+            dosen = hasilDosen.Data;
+
+        if (!hasilDosen.Sukses && jadwal.Count == 0 && konsultasi.Count == 0)
+        {
+            gagalMuat = true;
+            pesan = hasilDosen.Pesan;
+        }
+
+        loading = false;
+    }
+
+    private static bool JadwalMasihAkanDatang(JadwalKonsultasiModel j)
+    {
+        if (!j.Tanggal.HasValue || !j.JamMulai.HasValue)
+            return false;
+
+        var hariIni = DateOnly.FromDateTime(DateTime.Now);
+        var jam = TimeOnly.FromDateTime(DateTime.Now);
+        return j.Tanggal.Value > hariIni ||
+            (j.Tanggal.Value == hariIni && j.JamMulai.Value > jam);
+    }
+}

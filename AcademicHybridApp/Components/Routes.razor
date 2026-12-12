@@ -1,4 +1,19 @@
-﻿<Router AppAssembly="@typeof(MauiProgram).Assembly">
+﻿@* ==========================================================================
+   PENJELASAN FILE: Components/Routes.razor            [BAGIAN 2: AcademicHybridApp]
+   Sumber penjelasan: penjelasanmobile.docx
+   --------------------------------------------------------------------------
+   Fungsi Utama:
+     Router utama. Meneruskan URL yang cocok ke halaman yang tepat.
+
+     <Router AppAssembly="..."> ......... cari halaman berdasarkan @page di semua
+                                        komponen di assembly ini
+     <Found Context="routeData"> ........ URL cocok:
+       <RouteView RouteData ... DefaultLayout="@typeof(Layout.MainLayout)" />
+         -> render halaman yang cocok, dibungkus MainLayout
+       <FocusOnNavigate RouteData ... Selector="h1" />
+         -> auto-focus ke elemen h1 setelah navigasi (aksesibilitas)
+   ========================================================================== *@
+<Router AppAssembly="@typeof(MauiProgram).Assembly">
     <Found Context="routeData">
         <RouteView RouteData="@routeData" DefaultLayout="@typeof(Layout.MainLayout)" />
         <FocusOnNavigate RouteData="@routeData" Selector="h1" />

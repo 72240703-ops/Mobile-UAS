@@ -1,0 +1,25 @@
+@* ============================================================================
+   PENJELASAN FILE: Components/Shared/IndikatorKoneksi.razor
+   [BAGIAN 2: HybridApp]
+   Sumber penjelasan: Project_Akhir_Semester_Pemrograman_Mobile_Blazor_Hybrid.pdf
+   ---------------------------------------------------------------------------
+   Fungsi Utama:
+     Indikator Online/Offline beserta jam terakhir sinkronisasi
+     (PDF poin 8.3 dan 10). Parameter diterima dari halaman yang
+     melakukan pengecekan koneksi.
+   ========================================================================== *@
+@if (TerakhirSinkron.HasValue)
+{
+    <span class="koneksi-waktu">
+        Sinkron: @TerakhirSinkron.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
+    </span>
+}
+
+<span class="koneksi @(Online ? "koneksi--online" : "koneksi--offline")">
+    @(Online ? "Online" : "Offline")
+</span>
+
+@code {
+    [Parameter] public bool Online { get; set; }
+    [Parameter] public DateTime? TerakhirSinkron { get; set; }
+}

@@ -1,3 +1,29 @@
+@* ==========================================================================
+   PENJELASAN FILE: Components/Pages/Dosen/DosenList.razor  [BAGIAN 2: HybridApp]
+   Sumber penjelasan: penjelasanmobile.docx
+   --------------------------------------------------------------------------
+   Fungsi Utama:
+     Halaman daftar dosen. Di sini user bisa lihat, cari, tambah, edit,
+     dan hapus dosen.
+
+     @page "/dosen" .................. route halaman
+     @inject DosenService ........... service untuk panggil API dosen
+     @inject NotifikasiService ...... banner pesan sukses/gagal
+     <div class="hal-judul"> ....... header dengan lencana jumlah dosen
+     <Notifikasi ... /> ............. komponen notifikasi
+     <div class="toolbar"> .......... tombol Tambah + input pencarian
+     kondisi loading/gagal/kosong ... pesan sesuai state
+     <table> ....................... tabel dosen: NIDN, Nama, Email, Prodi, Aksi
+     <KonfirmasiHapus ... /> ....... modal konfirmasi hapus
+
+     @code { ... }
+     daftar/loading/gagalMuat .... variabel state halaman
+     OnInitializedAsync() ......... ambil notifikasi + muat data
+     MuatData() ................... panggil API dengan parameter pencarian
+     TekanTombol() ................ cari kalau tekan Enter
+     Inisial() .................... buat inisial nama untuk avatar
+     MintaHapus/BatalHapus/HapusSekarang ... logika hapus dengan konfirmasi
+   ========================================================================== *@
 @page "/dosen"
 @inject DosenService DosenSvc
 @inject NotifikasiService Notif
@@ -107,6 +133,7 @@ else
         await MuatData();
     }
 
+    // Panggil API dengan parameter pencarian (kosong = tampilkan semua dosen).
     private async Task MuatData()
     {
         loading = true;
@@ -127,6 +154,7 @@ else
         loading = false;
     }
 
+    // Cari otomatis saat user menekan Enter di kotak pencarian.
     private async Task TekanTombol(KeyboardEventArgs e)
     {
         if (e.Key == "Enter")
@@ -144,16 +172,20 @@ else
             : bagian[0][0].ToString();
     }
 
+    // === Logika hapus dengan konfirmasi ===
+    // 1. User klik Hapus  -> simpan objek yang akan dihapus, modal muncul
     private void MintaHapus(DosenModel dosen)
     {
         dosenDihapus = dosen;
     }
 
+    // 2. User klik Batal  -> tutup modal
     private void BatalHapus()
     {
         dosenDihapus = null;
     }
 
+    // 3. User klik "Ya, Hapus" -> panggil API, tutup modal, muat ulang daftar
     private async Task HapusSekarang()
     {
         if (dosenDihapus == null) return;

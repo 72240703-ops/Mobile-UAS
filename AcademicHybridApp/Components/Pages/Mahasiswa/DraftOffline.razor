@@ -1,0 +1,133 @@
+@* ============================================================================
+   PENJELASAN FILE: Components/Pages/Mahasiswa/DraftOffline.razor
+   [BAGIAN 2: HybridApp]
+   Sumber penjelasan: Project_Akhir_Semester_Pemrograman_Mobile_Blazor_Hybrid.pdf
+   ---------------------------------------------------------------------------
+   Fungsi Utama:
+     Halaman Draft Offline (PDF 9.1): menampilkan draft topik/deskripsi yang
+     tersimpan di SQLite (tidak hilang saat aplikasi ditutup), jadwal terkait,
+     dan waktu penyimpanan. Dapat dilanjutkan mengisi atau dihapus dengan
+     konfirmasi.
+   ========================================================================== *@
+@page "/mahasiswa/draft"
+@inject SesiService Sesi
+@inject LocalStorageService Lokal
+@inject JadwalKonsultasiService JadwalSvc
+@inject NavigationManager Nav
+
+<div class="hal-judul">
+    <div class="hal-ikon">🗂️</div>
+    <div class="hal-judul-teks">
+        <h2>Draft Offline</h2>
+        <p class="hal-sub">Draft konsultasi yang tersimpan lokal di perangkat.</p>
+    </div>
+</div>
+
+@if (!Sesi.MahasiswaAktif)
+{
+    <div class="notif notif-peringatan">
+        Pengguna belum dipilih. <a href="pilih-pengguna">Pilih mahasiswa atau dosen</a>.
+    </div>
+}
+else if (loading)
+{
+    <p class="info">Memuat draft...</p>
+}
+else
+{
+    @if (pesan != null)
+    {
+        <Notifikasi Pesan="@pesan" Sukses="@pesanSukses" OnTutup="@(() => pesan = null)" />
+    }
+
+    @if (draft == null)
+    {
+        <p class="info">Belum ada draft konsultasi. Buat permohonan saat jadwal tersedia.</p>
+    }
+    else
+    {
+        <div class="detail-kotak">
+            <h3>Draft Konsultasi</h3>
+            <p><span class="label">Jadwal ID:</span> @draft.JadwalKonsultasiId</p>
+            @if (jadwal != null)
+            {
+                <p><span class="label">Dosen:</span> @jadwal.NamaDosen</p>
+                <p><span class="label">Tanggal:</span> @jadwal.Tanggal?.ToString("dd MMMM yyyy")</p>
+                <p><span class="label">Jam:</span> @Jam(jadwal)</p>
+                <p><span class="label">Lokasi:</span> @jadwal.Lokasi</p>
+            }
+            <p><span class="label">Topik:</span> @draft.Topik</p>
+            <p class="kotak-isi">@draft.Deskripsi</p>
+            <p><span class="label">Disimpan:</span>
+                @draft.Diperbarui.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
+            </p>
+
+            <div class="form-tombol" style="margin-top:12px">
+                <button class="btn btn-utama" @onclick="LanjutMengisi">Lanjut Mengisi</button>
+                <button class="btn btn-bahaya" @onclick="() => tampilHapus = true">Hapus Draft</button>
+            </div>
+        </div>
+
+        <KonfirmasiHapus Tampil="tampilHapus"
+                        Pesan="Yakin ingin menghapus draft ini? Data tidak dapat dikembalikan."
+                        OnYa="HapusSekarang"
+                        OnBatal="() => tampilHapus = false" />
+    }
+}
+
+@code {
+    private bool loading = true;
+    private bool tampilHapus;
+    private string? pesan;
+    private bool pesanSukses;
+    private DraftKonsultasiModel? draft;
+    private JadwalKonsultasiModel? jadwal;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Sesi.MahasiswaAktif)
+            await MuatData();
+        else
+            loading = false;
+    }
+
+    private async Task MuatData()
+    {
+        loading = true;
+
+        draft = await Lokal.AmbilDraftAsync();
+
+        if (draft != null)
+        {
+            var hasilJadwal = await JadwalSvc.GetByIdAsync(draft.JadwalKonsultasiId);
+            if (hasilJadwal.Sukses)
+                jadwal = hasilJadwal.Data;
+            else
+            {
+                var cache = await Lokal.AmbilJadwalAsync();
+                jadwal = cache.FirstOrDefault(x => x.JadwalKonsultasiId == draft.JadwalKonsultasiId);
+            }
+        }
+
+        loading = false;
+    }
+
+    private void LanjutMengisi()
+    {
+        if (draft != null)
+            Nav.NavigateTo($"mahasiswa/ajukan?id={draft.JadwalKonsultasiId}");
+    }
+
+    private async Task HapusSekarang()
+    {
+        await Lokal.HapusDraftAsync();
+        draft = null;
+        jadwal = null;
+        tampilHapus = false;
+        pesan = "Draft dihapus.";
+        pesanSukses = true;
+    }
+
+    private static string Jam(JadwalKonsultasiModel j) =>
+        $"{j.JamMulai?.ToString("HH:mm") ?? "--:--"} - {j.JamSelesai?.ToString("HH:mm") ?? "--:--"}";
+}

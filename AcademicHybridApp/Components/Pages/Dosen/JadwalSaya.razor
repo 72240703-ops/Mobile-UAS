@@ -1,0 +1,308 @@
+@* ============================================================================
+   PENJELASAN FILE: Components/Pages/Dosen/JadwalSaya.razor
+   [BAGIAN 2: HybridApp]
+   Sumber penjelasan: Project_Akhir_Semester_Pemrograman_Mobile_Blazor_Hybrid.pdf
+   ---------------------------------------------------------------------------
+   Fungsi Utama:
+     Halaman Jadwal Saya (PDF 9.2): daftar jadwal dosen aktif, tambah, ubah,
+     dan hapus (hapus hanya jadwal Tersedia tanpa konsultasi). Form memakai
+     InputDate/InputTime dan validasi DataAnnotations; konfirmasi untuk hapus.
+   ========================================================================== *@
+@page "/dosen/jadwal-saya"
+@inject SesiService Sesi
+@inject JadwalKonsultasiService JadwalSvc
+@inject NotifikasiService Notif
+@inject NavigationManager Nav
+
+<div class="hal-judul">
+    <div class="hal-ikon">🗓️</div>
+    <div class="hal-judul-teks">
+        <h2>Jadwal Saya</h2>
+        <p class="hal-sub">Tambah, ubah, dan hapus jadwal konsultasi dosen aktif.</p>
+    </div>
+    <span class="lencana">@jadwal.Count jadwal</span>
+</div>
+
+@if (!Sesi.DosenAktif)
+{
+    <div class="notif notif-peringatan">
+        Dosen belum dipilih. <a href="pilih-pengguna">Pilih dosen atau mahasiswa</a>.
+    </div>
+}
+else if (loading)
+{
+    <p class="info">Memuat jadwal...</p>
+}
+else if (gagalMuat)
+{
+    <div class="notif notif-gagal">@pesan</div>
+    <button class="btn btn-utama" @onclick="MuatData">Coba Lagi</button>
+}
+else
+{
+    @if (pesan != null && !formTampil)
+    {
+        <Notifikasi Pesan="@pesan" Sukses="@pesanSukses" OnTutup="@(() => pesan = null)" />
+    }
+
+    <div class="toolbar">
+        <button class="btn btn-utama" @onclick="Tambah">+ Tambah Jadwal</button>
+        <span class="lencana">@jadwal.Count jadwal</span>
+    </div>
+
+    @if (formTampil)
+    {
+        <div class="form-kotak">
+            <h3>@(modeEdit ? "Edit Jadwal" : "Tambah Jadwal")</h3>
+
+            <EditForm Model="form" OnValidSubmit="Simpan">
+                <DataAnnotationsValidator />
+
+                <div class="form-grup">
+                    <label>Tanggal</label>
+                    <InputDate @bind-Value="form.Tanggal" class="input" />
+                    <ValidationMessage For="() => form.Tanggal" />
+                </div>
+
+                <div class="form-grup">
+                    <label>Jam Mulai</label>
+                    <input type="time" @bind="form.JamMulai" class="input" />
+                    <ValidationMessage For="() => form.JamMulai" />
+                </div>
+
+                <div class="form-grup">
+                    <label>Jam Selesai</label>
+                    <input type="time" @bind="form.JamSelesai" class="input" />
+                    <ValidationMessage For="() => form.JamSelesai" />
+                </div>
+
+                <div class="form-grup">
+                    <label>Metode</label>
+                    <InputSelect @bind-Value="form.Metode" class="input">
+                        <option value="TatapMuka">Tatap Muka</option>
+                        <option value="Online">Online</option>
+                    </InputSelect>
+                    <ValidationMessage For="() => form.Metode" />
+                </div>
+
+                <div class="form-grup">
+                    <label>@(form.Metode == "Online" ? "Tautan pertemuan" : "Ruangan konsultasi")</label>
+                    <InputText @bind-Value="form.Lokasi" class="input" />
+                    <ValidationMessage For="() => form.Lokasi" />
+                    <small class="form-bantuan">
+                        @(form.Metode == "Online" ? "Contoh: https://meet.google.com/..." : "Contoh: Ruang SI-203")
+                    </small>
+                </div>
+
+                <div class="form-grup">
+                    <label>Keterangan (opsional)</label>
+                    <InputTextArea @bind-Value="form.Keterangan" class="input" rows="3" />
+                    <ValidationMessage For="() => form.Keterangan" />
+                </div>
+
+                <div class="form-tombol">
+                    <button type="submit" class="btn btn-utama" disabled="@menyimpan">
+                        @(menyimpan ? "Menyimpan..." : (modeEdit ? "Simpan Perubahan" : "Tambah Jadwal"))
+                    </button>
+                    <button type="button" class="btn btn-batal" @onclick="BatalForm" disabled="@menyimpan">
+                        Batal
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    }
+
+    @if (jadwal.Count == 0)
+    {
+        <p class="info">Belum ada jadwal. Tekan "+ Tambah Jadwal" untuk membuat jadwal.</p>
+    }
+    else
+    {
+        <div class="tabel-bungkus">
+            <table class="tabel">
+                <thead>
+                    <tr>
+                        <th>Tanggal</th>
+                        <th>Jam</th>
+                        <th>Metode</th>
+                        <th>Lokasi</th>
+                        <th>Status</th>
+                        <th>Aksi</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var j in jadwal)
+                    {
+                        <tr>
+                            <td>@j.Tanggal?.ToString("dd/MM/yyyy")</td>
+                            <td>@Jam(j)</td>
+                            <td>@(j.Metode == "TatapMuka" ? "Tatap Muka" : "Online")</td>
+                            <td>@j.Lokasi</td>
+                            <td><BadgeStatus Status="@j.StatusJadwal" Jenis="jadwal" /></td>
+                            <td>
+                                <div class="kolom-aksi">
+                                    @if (j.StatusJadwal == "Tersedia")
+                                    {
+                                        <button class="btn btn-kecil btn-edit" @onclick="() => Edit(j)">Edit</button>
+                                        <button class="btn btn-kecil btn-bahaya" @onclick="() => MintaHapus(j)">Hapus</button>
+                                    }
+                                    else
+                                    {
+                                        <span class="aksi-terkunci">
+                                            @(j.StatusJadwal == "Dipesan" ? "Terkunci — sudah dipesan" : "Tidak dapat diubah")
+                                        </span>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    <KonfirmasiHapus Tampil="jadwalDihapus != null"
+                    Pesan="@($"Yakin ingin menghapus jadwal {jadwalDihapus?.JadwalKonsultasiId}?")"
+                    Sedang="@sedangMenghapus"
+                    OnYa="HapusSekarang"
+                    OnBatal="() => jadwalDihapus = null" />
+}
+
+@code {
+    private bool loading = true;
+    private bool gagalMuat;
+    private bool menyimpan;
+    private bool sedangMenghapus;
+    private bool formTampil;
+    private bool modeEdit;
+    private string? pesan;
+    private bool pesanSukses;
+    private List<JadwalKonsultasiModel> jadwal = new();
+    private JadwalKonsultasiModel form = new();
+    private JadwalKonsultasiModel? jadwalDihapus;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Sesi.DosenAktif)
+            await MuatData();
+        else
+            loading = false;
+    }
+
+    private async Task MuatData()
+    {
+        loading = true;
+        gagalMuat = false;
+        pesan = null;
+
+        var hasil = await JadwalSvc.GetByDosenAsync(Sesi.DosenId);
+        if (hasil.Sukses)
+            jadwal = hasil.Data!;
+        else
+        {
+            gagalMuat = true;
+            pesan = hasil.Pesan;
+        }
+
+        loading = false;
+    }
+
+    private void Tambah()
+    {
+        form = new JadwalKonsultasiModel
+        {
+            DosenId = Sesi.DosenId,
+            Metode = "TatapMuka"
+        };
+        modeEdit = false;
+        formTampil = true;
+        pesan = null;
+    }
+
+    private void Edit(JadwalKonsultasiModel j)
+    {
+        form = new JadwalKonsultasiModel
+        {
+            JadwalKonsultasiId = j.JadwalKonsultasiId,
+            DosenId = j.DosenId,
+            Tanggal = j.Tanggal,
+            JamMulai = j.JamMulai,
+            JamSelesai = j.JamSelesai,
+            Metode = j.Metode,
+            Lokasi = j.Lokasi,
+            Keterangan = j.Keterangan
+        };
+        modeEdit = true;
+        formTampil = true;
+        pesan = null;
+    }
+
+    private void BatalForm()
+    {
+        formTampil = false;
+        form = new JadwalKonsultasiModel();
+        modeEdit = false;
+    }
+
+    private async Task Simpan()
+    {
+        menyimpan = true;
+        pesan = null;
+
+        var payload = new JadwalKonsultasiModel
+        {
+            DosenId = Sesi.DosenId,
+            Tanggal = form.Tanggal,
+            JamMulai = form.JamMulai,
+            JamSelesai = form.JamSelesai,
+            Metode = form.Metode,
+            Lokasi = form.Lokasi,
+            Keterangan = form.Keterangan
+        };
+
+        var hasil = modeEdit
+            ? await JadwalSvc.UbahAsync(form.JadwalKonsultasiId, payload)
+            : await JadwalSvc.TambahAsync(payload);
+
+        menyimpan = false;
+
+        if (hasil.Sukses)
+        {
+            Notif.Atur(hasil.Pesan, true);
+            await MuatData();
+            formTampil = false;
+            form = new JadwalKonsultasiModel();
+            modeEdit = false;
+        }
+        else
+        {
+            pesan = hasil.Pesan;
+            pesanSukses = false;
+        }
+    }
+
+    private void MintaHapus(JadwalKonsultasiModel j)
+    {
+        jadwalDihapus = j;
+    }
+
+    private async Task HapusSekarang()
+    {
+        if (jadwalDihapus == null)
+            return;
+
+        sedangMenghapus = true;
+        var hasil = await JadwalSvc.HapusAsync(jadwalDihapus.JadwalKonsultasiId);
+        sedangMenghapus = false;
+        jadwalDihapus = null;
+
+        pesan = hasil.Pesan;
+        pesanSukses = hasil.Sukses;
+
+        if (hasil.Sukses)
+            await MuatData();
+    }
+
+    private static string Jam(JadwalKonsultasiModel j) =>
+        $"{j.JamMulai?.ToString("HH:mm") ?? "--:--"} - {j.JamSelesai?.ToString("HH:mm") ?? "--:--"}";
+}

@@ -1,3 +1,23 @@
+// ============================================================================
+// PENJELASAN FILE: Models/ApiResult.cs                [BAGIAN 2: AcademicHybridApp]
+// Sumber penjelasan: penjelasanmobile.docx
+// ----------------------------------------------------------------------------
+// Fungsi Utama:
+//   Wrapper standar untuk semua response dari service. Ada 2 versi:
+//   dengan dan tanpa data.
+//
+//   ApiResult (tanpa data) ......... dipakai untuk operasi tambah / ubah / hapus
+//     Sukses (bool) ............... apakah operasi berhasil
+//     Pesan (string) .............. pesan sukses/gagal untuk user
+//     Ok(pesan) / Gagal(pesan) .... factory method supaya kode pemanggil ringkas
+//
+//   ApiResult<T> (dengan data) .... dipakai untuk operasi get (daftar / satu data)
+//     Sukses (bool), Pesan (string), Data (T?)
+//     Ok(data) / Gagal(pesan)
+//
+//   Alasan dipakai: halaman hanya perlu cek satu pola hasil
+//   (hasil.Sukses / hasil.Pesan / hasil.Data) untuk semua operasi API.
+// ============================================================================
 namespace AcademicHybridApp.Models;
 
 // Hasil operasi tanpa data (tambah, ubah, hapus)

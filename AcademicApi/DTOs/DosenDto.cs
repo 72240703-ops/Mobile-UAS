@@ -1,3 +1,28 @@
+// ============================================================================
+// PENJELASAN FILE: DTOs/DosenDto.cs                      [BAGIAN 1: AcademicApi]
+// Sumber penjelasan: penjelasanmobile.docx
+// ----------------------------------------------------------------------------
+// Fungsi Utama:
+//   DTO = Data Transfer Object. Ini adalah "wadah" khusus untuk mengirim data
+//   lewat internet. Bedanya dengan Model: DTO tidak membawa data yang tidak perlu.
+//
+//   using System.ComponentModel.DataAnnotations ......... namespace untuk validasi
+//                                                        (Required, StringLength, dll)
+//   namespace AcademicApi.DTOs ........................ lokasi file ini dalam proyek
+//   public class DosenDto ............................. wadah khusus kirim data dosen via API
+//   DosenId .......................................... ID dosen (primary key), angka bulat
+//   [Required] + [StringLength(20)]  Nidn ............ NIDN wajib, maks 20 karakter
+//   [Required] + [StringLength(100)] NamaDosen ....... nama wajib, maks 100 karakter
+//   [Required] + [EmailAddress] + [StringLength(100)] Email .. email wajib & format valid
+//   [Required] + [StringLength(100)] Prodi ........... program studi wajib, maks 100 karakter
+//
+//   Kenapa DTO dipisah dari Model?
+//     - Model punya data yang tidak perlu dikirim ke frontend (mis. List<Mahasiswa>)
+//     - DTO murni untuk pertukaran data, tidak ada logika di dalamnya
+//     - Validasi di DTO bisa beda dari Model (frontend lebih ketat)
+//     - Contoh: MahasiswaDto punya NamaDosenWali yang tidak ada di tabel Mahasiswas
+//     - Kalau digabung, setiap perubahan schema DB berpengaruh ke API contract
+// ============================================================================
 using System.ComponentModel.DataAnnotations;
 
 namespace AcademicApi.DTOs;

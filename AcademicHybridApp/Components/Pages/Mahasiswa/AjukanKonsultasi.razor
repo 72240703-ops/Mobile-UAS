@@ -1,0 +1,224 @@
+@* ============================================================================
+   PENJELASAN FILE: Components/Pages/Mahasiswa/AjukanKonsultasi.razor
+   [BAGIAN 2: HybridApp]
+   Sumber penjelasan: Project_Akhir_Semester_Pemrograman_Mobile_Blazor_Hybrid.pdf
+   ---------------------------------------------------------------------------
+   Fungsi Utama:
+     Form pengajuan konsultasi (PDF 9.1): jadwal terpilih, topik, dan
+     deskripsi. Bila API offline/draft tersedia, data disimpan ke SQLite
+     dan dikirim ke antrean sinkronisasi (PDF 8.3). Setelah sukses, draft
+     dihapus dan pengguna masuk ke Konsultasi Saya.
+   ========================================================================== *@
+@page "/mahasiswa/ajukan"
+@inject SesiService Sesi
+@inject JadwalKonsultasiService JadwalSvc
+@inject KonsultasiService KonsultasiSvc
+@inject LocalStorageService Lokal
+@inject NotifikasiService Notif
+@inject NavigationManager Nav
+
+<div class="hal-judul">
+    <div class="hal-ikon">📝</div>
+    <div class="hal-judul-teks">
+        <h2>Ajukan Konsultasi</h2>
+        <p class="hal-sub">Isi topik dan deskripsi permasalahan untuk jadwal terpilih.</p>
+    </div>
+</div>
+
+@if (!Sesi.MahasiswaAktif)
+{
+    <div class="notif notif-peringatan">
+        Pengguna belum dipilih. <a href="pilih-pengguna">Pilih mahasiswa atau dosen</a>.
+    </div>
+}
+else if (loading)
+{
+    <p class="info">Memuat jadwal...</p>
+}
+else if (jadwal == null)
+{
+    <div class="notif notif-gagal">Jadwal konsultasi tidak ditemukan.</div>
+    <a href="mahasiswa/pilih-jadwal" class="btn btn-batal">Kembali ke Pilih Jadwal</a>
+}
+else
+{
+    @if (offline)
+    {
+        <div class="notif notif-peringatan">
+            Permohonan disimpan offline (draft + antrean).
+            <a href="mahasiswa/draft">Lihat draft</a> •
+            <a href="mahasiswa/sinkronisasi">Sinkronkan sekarang</a>.
+        </div>
+    }
+    else if (pesan != null)
+    {
+        <Notifikasi Pesan="@pesan" Sukses="@pesanSukses" OnTutup="@(() => pesan = null)" />
+    }
+
+    <div class="detail-kotak" style="margin-bottom:16px">
+        <h3>Jadwal Terpilih</h3>
+        <p><span class="label">Dosen:</span> @jadwal.NamaDosen</p>
+        <p><span class="label">Tanggal:</span> @jadwal.Tanggal?.ToString("dd MMMM yyyy")</p>
+        <p><span class="label">Jam:</span> @Jam(jadwal)</p>
+        <p><span class="label">Metode:</span> @(jadwal.Metode == "TatapMuka" ? "Tatap Muka" : "Online")</p>
+        <p><span class="label">Lokasi:</span> @jadwal.Lokasi</p>
+    </div>
+
+    <EditForm Model="model" OnValidSubmit="Simpan" class="form-kotak">
+        <DataAnnotationsValidator />
+
+        <div class="notif notif-peringatan form-petunjuk">
+            Jelaskan satu kebutuhan utama agar dosen dapat menyiapkan bimbingan.
+            Jika belum siap mengirim, simpan sebagai draft dan lanjutkan nanti.
+        </div>
+
+        <div class="form-grup">
+            <label>Topik (maksimal 150 karakter)</label>
+            <InputText @bind-Value="model.Topik" class="input" />
+            <ValidationMessage For="() => model.Topik" />
+        </div>
+
+        <div class="form-grup">
+            <label>Deskripsi / Permasalahan (maksimal 1000 karakter)</label>
+            <InputTextArea @bind-Value="model.Deskripsi" class="input" rows="6" />
+            <ValidationMessage For="() => model.Deskripsi" />
+        </div>
+
+        <div class="form-tombol">
+            <button type="submit" class="btn btn-utama" disabled="@menyimpan">
+                @(menyimpan ? "Mengirim..." : "Kirim Permohonan")
+            </button>
+            <button type="button" class="btn btn-aksen" @onclick="SimpanDraft" disabled="@menyimpan">
+                Simpan Draft
+            </button>
+            <a href="mahasiswa/pilih-jadwal" class="btn btn-batal">Batal</a>
+        </div>
+    </EditForm>
+}
+
+@code {
+    [Parameter, SupplyParameterFromQuery(Name = "id")]
+    public int Id { get; set; }
+
+    private JadwalKonsultasiModel? jadwal;
+    private KonsultasiRequestModel model = new();
+    private bool loading = true;
+    private bool menyimpan;
+    private string? pesan;
+    private bool pesanSukses;
+    private bool offline;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Sesi.MahasiswaAktif)
+        {
+            loading = false;
+            return;
+        }
+
+        await MuatJadwalDanDraft();
+    }
+
+    private async Task MuatJadwalDanDraft()
+    {
+        loading = true;
+
+        if (Id <= 0)
+        {
+            loading = false;
+            return;
+        }
+
+        var hasilJadwal = await JadwalSvc.GetByIdAsync(Id);
+        if (hasilJadwal.Sukses)
+        {
+            jadwal = hasilJadwal.Data;
+        }
+        else
+        {
+            var cache = await Lokal.AmbilJadwalAsync();
+            jadwal = cache.FirstOrDefault(x => x.JadwalKonsultasiId == Id);
+        }
+
+        var draft = await Lokal.AmbilDraftAsync();
+        if (draft != null && draft.JadwalKonsultasiId == Id)
+        {
+            model.Topik = draft.Topik;
+            model.Deskripsi = draft.Deskripsi;
+        }
+
+        // Field ID tidak ditampilkan di form, tetapi tetap wajib valid agar
+        // OnValidSubmit dapat dijalankan oleh EditForm.
+        model.JadwalKonsultasiId = Id;
+        model.MahasiswaId = Sesi.MahasiswaId;
+
+        loading = false;
+    }
+
+    private async Task Simpan()
+    {
+        if (menyimpan)
+            return;
+
+        if (Id <= 0 || jadwal == null)
+        {
+            pesan = "Jadwal belum dipilih. Kembali ke halaman Pilih Jadwal lalu pilih slot yang tersedia.";
+            pesanSukses = false;
+            return;
+        }
+
+        menyimpan = true;
+        pesan = null;
+        offline = false;
+
+        var request = new KonsultasiRequestModel
+        {
+            JadwalKonsultasiId = Id,
+            MahasiswaId = Sesi.MahasiswaId,
+            Topik = model.Topik.Trim(),
+            Deskripsi = model.Deskripsi.Trim()
+        };
+
+        var hasil = await KonsultasiSvc.AjukanAsync(request);
+        menyimpan = false;
+
+        if (hasil.Sukses)
+        {
+            await Lokal.HapusDraftAsync();
+            Notif.Atur("Permohonan konsultasi berhasil dikirim.", true);
+            Nav.NavigateTo("/mahasiswa/konsultasi-saya", forceLoad: true);
+        }
+        else if (hasil.Pesan == ApiHelper.PesanApiMati)
+        {
+            await Lokal.SimpanDraftAsync(Id, model.Topik, model.Deskripsi);
+            if (!await Lokal.AdaAntreanAktifAsync("AjukanKonsultasi", Id))
+                await Lokal.TambahAntreanAsync("Konsultasi", Id, "AjukanKonsultasi", request);
+            offline = true;
+            pesan = "Koneksi belum tersedia. Draft dan permohonan disimpan di perangkat; sinkronkan saat koneksi kembali.";
+            pesanSukses = true;
+        }
+        else
+        {
+            pesan = hasil.Pesan;
+            pesanSukses = false;
+        }
+    }
+
+    private async Task SimpanDraft()
+    {
+        if (Id <= 0 || jadwal == null)
+        {
+            pesan = "Pilih jadwal terlebih dahulu sebelum menyimpan draft.";
+            pesanSukses = false;
+            return;
+        }
+
+        await Lokal.SimpanDraftAsync(Id, model.Topik, model.Deskripsi);
+        pesan = "Draft tersimpan di perangkat. Anda dapat melanjutkannya dari menu Draft Offline.";
+        pesanSukses = true;
+        offline = true;
+    }
+
+    private static string Jam(JadwalKonsultasiModel j) =>
+        $"{j.JamMulai?.ToString("HH:mm") ?? "--:--"} - {j.JamSelesai?.ToString("HH:mm") ?? "--:--"}";
+}

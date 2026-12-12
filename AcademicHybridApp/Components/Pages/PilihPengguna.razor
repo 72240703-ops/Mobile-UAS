@@ -1,0 +1,193 @@
+@* ============================================================================
+   PENJELASAN FILE: Components/Pages/PilihPengguna.razor  [BAGIAN 2: HybridApp]
+   Sumber penjelasan: Project_Akhir_Semester_Pemrograman_Mobile_Blazor_Hybrid.pdf
+   ---------------------------------------------------------------------------
+   Fungsi Utama:
+     Halaman pemilihan mode pengguna (PDF poin 3): pilih mahasiswa atau dosen,
+     atau langsung mode demo. Identitas dipakai SesiService dan disimpan di
+     Preferences.Default (ActiveUserType, ActiveDosenId, ActiveMahasiswaId).
+     Setelah memilih, pengguna diarahkan ke dashboard sesuai mode.
+   ========================================================================== *@
+@page "/pilih-pengguna"
+@inject DosenService DosenSvc
+@inject MahasiswaService MahasiswaSvc
+@inject SesiService Sesi
+@inject NavigationManager Nav
+
+<div class="hal-judul">
+    <div class="hal-ikon">👤</div>
+    <div class="hal-judul-teks">
+        <h2>Pilih Pengguna</h2>
+        <p class="hal-sub">Mode demo tanpa login: pilih mahasiswa atau dosen untuk memulai.</p>
+    </div>
+</div>
+
+@if (loading)
+{
+    <p class="info">Memuat data...</p>
+}
+else if (daftarMahasiswa.Count == 0 && daftarDosen.Count == 0 && !string.IsNullOrEmpty(pesan))
+{
+    <div class="notif notif-gagal">@pesan</div>
+    <div class="toolbar">
+        <button class="btn btn-utama" @onclick="MuatData">Coba Lagi</button>
+        <button class="btn btn-aksen" @onclick="() => MasukDemo(true)">Mahasiswa Demo</button>
+        <button class="btn btn-aksen" @onclick="() => MasukDemo(false)">Dosen Demo</button>
+    </div>
+}
+else
+{
+    <div class="mode-grid">
+        <div class="mode-kolom">
+            <h3>🎓 Mode Mahasiswa</h3>
+            <p class="mode-sub">Pilih mahasiswa. Dosen wali dan riwayatnya akan diambil dari API.</p>
+            <div class="mode-list">
+                @foreach (var m in daftarMahasiswa)
+                {
+                    <button class="mode-item" @onclick="() => MasukMahasiswa(m)">
+                        <span class="avatar avatar--hijau">@Inisial(m.NamaMahasiswa)</span>
+                        <span>
+                            <strong>@m.NamaMahasiswa</strong>
+                            <small>NIM @m.Nim • Wali: @(m.NamaDosenWali ?? "-")</small>
+                        </span>
+                        <span class="mode-arrow">›</span>
+                    </button>
+                }
+            </div>
+            @if (daftarMahasiswa.Count == 0)
+            {
+                <p class="info">Belum ada data mahasiswa.</p>
+            }
+        </div>
+
+        <div class="mode-kolom">
+            <h3>👨‍🏫 Mode Dosen</h3>
+            <p class="mode-sub">Pilih dosen untuk mengelola jadwal dan permohonan konsultasi.</p>
+            <div class="mode-list">
+                @foreach (var d in daftarDosen)
+                {
+                    <button class="mode-item" @onclick="() => MasukDosen(d)">
+                        <span class="avatar">@Inisial(d.NamaDosen)</span>
+                        <span>
+                            <strong>@d.NamaDosen</strong>
+                            <small>NIDN @d.Nidn • @d.Prodi</small>
+                        </span>
+                        <span class="mode-arrow">›</span>
+                    </button>
+                }
+            </div>
+            @if (daftarDosen.Count == 0)
+            {
+                <p class="info">Belum ada data dosen.</p>
+            }
+        </div>
+    </div>
+
+    <div class="mode-petugas">
+        <div>
+            <h3>Petugas Akademik</h3>
+            <p>Kelola CRUD daftar mahasiswa dan daftar dosen dari satu mode khusus petugas.</p>
+        </div>
+        <button class="btn btn-utama" @onclick="MasukPetugas">Masuk sebagai Petugas Akademik</button>
+    </div>
+
+    <div class="mode-demo">
+        <h3>Mode Demo</h3>
+        <p>Coba cepat tanpa memilih data dari API:</p>
+        <button class="btn btn-aksen" @onclick="() => MasukDemo(true)">Mahasiswa Demo (Budi Santoso)</button>
+        <button class="btn btn-aksen" @onclick="() => MasukDemo(false)">Dosen Demo (Dr. Anita Wijaya)</button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(Sesi.Tipe))
+    {
+        <div class="notif notif-sukses">
+            <span>
+                @if (Sesi.PetugasAktif)
+                {
+                    <text>Mode aktif: Petugas Akademik</text>
+                }
+                else if (Sesi.MahasiswaAktif)
+                {
+                    <text>Mode aktif: Mahasiswa - @Sesi.NamaAktif</text>
+                }
+                else
+                {
+                    <text>Mode aktif: Dosen - @Sesi.NamaAktif</text>
+                }
+            </span>
+            <a href="pilih-pengguna" class="notif-tutup-link">Ganti</a>
+        </div>
+    }
+}
+
+@code {
+    private bool loading = true;
+    private string? pesan;
+    private List<DosenModel> daftarDosen = new();
+    private List<MahasiswaModel> daftarMahasiswa = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await MuatData();
+    }
+
+    private async Task MuatData()
+    {
+        loading = true;
+        pesan = null;
+
+        var dosen = await DosenSvc.GetAllAsync();
+        var mahasiswa = await MahasiswaSvc.GetAllAsync();
+
+        if (dosen.Sukses)
+            daftarDosen = dosen.Data!;
+        if (mahasiswa.Sukses)
+            daftarMahasiswa = mahasiswa.Data!;
+
+        if (!dosen.Sukses && !mahasiswa.Sukses)
+            pesan = "Gagal memuat data pengguna. API mungkin mati; gunakan Mode Demo.";
+
+        loading = false;
+    }
+
+    private void MasukMahasiswa(MahasiswaModel m)
+    {
+        Sesi.MasukMahasiswa(m.MahasiswaId, m.NamaMahasiswa);
+        Nav.NavigateTo("dashboard-mahasiswa");
+    }
+
+    private void MasukDosen(DosenModel d)
+    {
+        Sesi.MasukDosen(d.DosenId, d.NamaDosen);
+        Nav.NavigateTo("dashboard-dosen");
+    }
+
+    private void MasukDemo(bool mahasiswa)
+    {
+        if (mahasiswa)
+        {
+            Sesi.MasukMahasiswa(1, "Budi Santoso");
+            Nav.NavigateTo("dashboard-mahasiswa");
+        }
+        else
+        {
+            Sesi.MasukDosen(1, "Dr. Anita Wijaya");
+            Nav.NavigateTo("dashboard-dosen");
+        }
+    }
+
+    private void MasukPetugas()
+    {
+        Sesi.MasukPetugas();
+        Nav.NavigateTo("/", forceLoad: false);
+    }
+
+    private static string Inisial(string? nama)
+    {
+        if (string.IsNullOrWhiteSpace(nama)) return "?";
+        var bagian = nama.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return bagian.Length >= 2
+            ? $"{bagian[0][0]}{bagian[1][0]}"
+            : bagian[0][0].ToString();
+    }
+}

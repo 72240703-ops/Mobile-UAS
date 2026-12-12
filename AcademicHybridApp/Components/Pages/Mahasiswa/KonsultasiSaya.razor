@@ -1,0 +1,166 @@
+@* ============================================================================
+   PENJELASAN FILE: Components/Pages/Mahasiswa/KonsultasiSaya.razor
+   [BAGIAN 2: HybridApp]
+   Sumber penjelasan: Project_Akhir_Semester_Pemrograman_Mobile_Blazor_Hybrid.pdf
+   ---------------------------------------------------------------------------
+   Fungsi Utama:
+     Riwayat dan status konsultasi mahasiswa aktif (PDF 9.1). Data dari API
+     disimpan ke cache SQLite; bila API mati, cache ditampilkan sebagai
+     mode offline. Setiap item membuka halaman detail (termasuk check-in).
+   ========================================================================== *@
+@page "/mahasiswa/konsultasi-saya"
+@inject SesiService Sesi
+@inject KonsultasiService KonsultasiSvc
+@inject LocalStorageService Lokal
+@inject KoneksiService Koneksi
+@inject HttpClient Http
+
+<div class="hal-judul">
+    <div class="hal-ikon">📚</div>
+    <div class="hal-judul-teks">
+        <h2>Konsultasi Saya</h2>
+        <p class="hal-sub">Status permohonan, riwayat, dan hasil konsultasi.</p>
+    </div>
+    <IndikatorKoneksi Online="@online" TerakhirSinkron="@terakhirSync" />
+</div>
+
+@if (!Sesi.MahasiswaAktif)
+{
+    <div class="notif notif-peringatan">
+        Pengguna belum dipilih. <a href="pilih-pengguna">Pilih mahasiswa atau dosen</a>.
+    </div>
+}
+else if (loading)
+{
+    <p class="info">Memuat konsultasi...</p>
+}
+else if (gagalMuat)
+{
+    <div class="notif notif-gagal">@pesan</div>
+    <button class="btn btn-utama" @onclick="MuatData">Coba Lagi</button>
+}
+else
+{
+    @if (!online)
+    {
+        <div class="notif notif-peringatan">
+            Mode offline: menampilkan cache riwayat konsultasi terakhir.
+        </div>
+    }
+
+    <div class="toolbar">
+        <span class="lencana">@konsultasi.Count konsultasi</span>
+        <select class="input filter-status" @bind="filterStatus">
+            <option value="">Semua Status</option>
+            <option value="Diajukan">Menunggu</option>
+            <option value="Disetujui">Disetujui</option>
+            <option value="Selesai">Selesai</option>
+            <option value="Dibatalkan">Dibatalkan</option>
+        </select>
+        <button class="btn btn-aksen" @onclick="MuatData">Muat Ulang</button>
+    </div>
+
+    @if (!konsultasiTampil.Any())
+    {
+        <p class="info">Tidak ada konsultasi dengan status yang dipilih. <a href="mahasiswa/pilih-jadwal">Pilih jadwal</a> untuk memulai.</p>
+    }
+    else
+    {
+        <div class="daftar-konsultasi">
+            @foreach (var k in konsultasiTampil)
+            {
+                <div class="detail-kotak konsultasi-item">
+                    <div class="antrean-judul">
+                        <BadgeStatus Status="@k.StatusKonsultasi" Jenis="konsultasi" />
+                        <span class="koneksi-waktu">@k.TanggalJadwal.ToString("dd/MM/yyyy")</span>
+                    </div>
+                    <h3 style="margin:10px 0 4px">@k.Topik</h3>
+                    <p><span class="label">Dosen:</span> @k.NamaDosen</p>
+                    <p><span class="label">Waktu:</span> @($"{k.JamMulai:HH:mm} - {k.JamSelesai:HH:mm}")</p>
+                    <p><span class="label">Lokasi:</span> @k.Lokasi</p>
+                    @if (!string.IsNullOrWhiteSpace(k.AlasanPenolakan))
+                    {
+                        <p><span class="label">Alasan penolakan:</span> @k.AlasanPenolakan</p>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(k.CatatanDosen))
+                    {
+                        <p><span class="label">Catatan dosen:</span> @k.CatatanDosen</p>
+                    }
+                    <a href="mahasiswa/konsultasi/@k.KonsultasiId" class="btn btn-kecil btn-edit" style="margin-top:8px">
+                        Detail &amp; Check-in
+                    </a>
+                </div>
+            }
+        </div>
+    }
+}
+
+@code {
+    private bool loading = true;
+    private bool gagalMuat;
+    private bool online = true;
+    private string? pesan;
+    private List<KonsultasiModel> konsultasi = new();
+    private DateTime? terakhirSync;
+    private string filterStatus = "";
+
+    private IEnumerable<KonsultasiModel> konsultasiTampil => konsultasi
+        .Where(k => string.IsNullOrWhiteSpace(filterStatus)
+            || (filterStatus == "Dibatalkan"
+                ? k.StatusKonsultasi is "Dibatalkan" or "Ditolak"
+                : k.StatusKonsultasi == filterStatus))
+        .OrderBy(k => UrutanStatus(k.StatusKonsultasi))
+        .ThenBy(k => k.TanggalJadwal)
+        .ThenBy(k => k.JamMulai);
+
+    private static int UrutanStatus(string status) => status switch
+    {
+        "Diajukan" => 0,
+        "Disetujui" => 1,
+        "Selesai" => 2,
+        "Ditolak" or "Dibatalkan" => 3,
+        _ => 4
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Sesi.MahasiswaAktif)
+            await MuatData();
+        else
+            loading = false;
+    }
+
+    private async Task MuatData()
+    {
+        loading = true;
+        gagalMuat = false;
+        pesan = null;
+
+        var hasil = await KonsultasiSvc.GetByMahasiswaAsync(Sesi.MahasiswaId);
+
+        if (hasil.Sukses)
+        {
+            online = true;
+            konsultasi = hasil.Data!;
+            await Lokal.SimpanKonsultasiAsync(konsultasi);
+            terakhirSync = DateTime.Now;
+            await Lokal.SetLastSyncAsync(terakhirSync.Value);
+        }
+        else
+        {
+            konsultasi = (await Lokal.AmbilKonsultasiAsync())
+                .Where(k => k.MahasiswaId == Sesi.MahasiswaId)
+                .ToList();
+            online = false;
+            terakhirSync = Lokal.AmbilLastSyncAsync();
+
+            if (konsultasi.Count == 0)
+            {
+                gagalMuat = true;
+                pesan = hasil.Pesan;
+            }
+        }
+
+        loading = false;
+    }
+}

@@ -1,0 +1,224 @@
+@* ============================================================================
+   PENJELASAN FILE: Components/Pages/Mahasiswa/DashboardMahasiswa.razor
+   [BAGIAN 2: HybridApp]
+   Sumber penjelasan: Project_Akhir_Semester_Pemrograman_Mobile_Blazor_Hybrid.pdf
+   ---------------------------------------------------------------------------
+   Fungsi Utama:
+     Dashboard mahasiswa (PDF 9.1): dosen wali, konsultasi berikutnya, dan
+     status koneksi. Bila API mati, data cache SQLite ditampilkan dengan
+     indikator offline. Tautan menuju Pilih Jadwal, Konsultasi Saya,
+     Draft Offline, dan Sinkronisasi.
+   ========================================================================== *@
+@page "/dashboard-mahasiswa"
+@inject SesiService Sesi
+@inject MahasiswaService MahasiswaSvc
+@inject KonsultasiService KonsultasiSvc
+@inject LocalStorageService Lokal
+@inject KoneksiService Koneksi
+@inject HttpClient Http
+@inject NavigationManager Nav
+
+<div class="hal-judul">
+    <div class="hal-ikon">🎓</div>
+    <div class="hal-judul-teks">
+        <h2>Dashboard Mahasiswa</h2>
+        <p class="hal-sub">
+            @((mahasiswa?.NamaMahasiswa ?? "Mahasiswa"))
+            @if (mahasiswa != null && !string.IsNullOrWhiteSpace(mahasiswa.Nim))
+            {
+                <span>• NIM @mahasiswa.Nim</span>
+            }
+        </p>
+    </div>
+    <IndikatorKoneksi Online="@online" TerakhirSinkron="@terakhirSync" />
+</div>
+
+@if (!Sesi.MahasiswaAktif)
+{
+    <div class="notif notif-peringatan">
+        Pengguna belum dipilih. <a href="pilih-pengguna">Pilih mahasiswa atau dosen</a>.
+    </div>
+}
+else if (loading)
+{
+    <p class="info">Memuat data...</p>
+}
+else if (gagalMuat)
+{
+    <div class="notif notif-gagal">@pesan</div>
+    <button class="btn btn-utama" @onclick="MuatData">Coba Lagi</button>
+}
+else
+{
+    @if (!online)
+    {
+        <div class="notif notif-peringatan">
+            Mode offline: menampilkan data cache yang terakhir dimuat
+            @(cacheDipakai ? "." : "(belum ada cache, coba periksa koneksi).")
+        </div>
+    }
+
+    <div class="ringkasan-grid">
+        <div class="ringkasan">
+            <div class="ringkasan-label">Dosen Wali</div>
+            <div class="ringkasan-nilai">@(mahasiswa?.NamaDosenWali ?? "-")</div>
+            <div class="ringkasan-detail">@((mahasiswa?.NamaMahasiswa ?? "-").Trim())</div>
+        </div>
+        <div class="ringkasan">
+            <div class="ringkasan-label">Konsultasi Berikutnya</div>
+            <div class="ringkasan-nilai">@NextText</div>
+            <div class="ringkasan-detail">@NextDetail</div>
+        </div>
+        <div class="ringkasan">
+            <div class="ringkasan-label">Status Koneksi</div>
+            <div class="ringkasan-nilai">@(online ? "Online" : "Offline")</div>
+            <div class="ringkasan-detail">@SyncText</div>
+        </div>
+    </div>
+
+    <h3 class="bagian-judul">Konsultasi Saya</h3>
+    @if (konsultasi.Count == 0)
+    {
+        <p class="info">Belum ada konsultasi. Pilih jadwal dosen wali untuk memulai.</p>
+    }
+    else
+    {
+        <div class="tabel-bungkus">
+            <table class="tabel">
+                <thead>
+                    <tr>
+                        <th>Tanggal</th>
+                        <th>Jam</th>
+                        <th>Dosen</th>
+                        <th>Topik</th>
+                        <th>Status</th>
+                        <th>Aksi</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var k in konsultasi.Take(5))
+                    {
+                        <tr>
+                            <td>@k.TanggalJadwal.ToString("dd/MM/yyyy")</td>
+                            <td>@k.JamMulai.ToString("HH:mm")</td>
+                            <td>
+                                <div class="sel-nama">
+                                    <span class="avatar avatar--hijau">@Inisial(k.NamaDosen)</span>
+                                    <span>@k.NamaDosen</span>
+                                </div>
+                            </td>
+                            <td>@k.Topik</td>
+                            <td><BadgeStatus Status="@k.StatusKonsultasi" Jenis="konsultasi" /></td>
+                            <td>
+                                <a href="mahasiswa/konsultasi/@k.KonsultasiId" class="btn btn-kecil btn-edit">Detail</a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    private bool loading = true;
+    private bool gagalMuat;
+    private bool online = true;
+    private bool cacheDipakai;
+    private string? pesan;
+    private MahasiswaModel? mahasiswa;
+    private List<KonsultasiModel> konsultasi = new();
+    private KonsultasiModel? berikutnya;
+    private DateTime? terakhirSync;
+
+    private string NextText => berikutnya == null
+        ? "Belum ada"
+        : $"{berikutnya.TanggalJadwal:dd/MM/yyyy} {berikutnya.JamMulai:HH:mm}";
+
+    private string NextDetail => berikutnya == null
+        ? "Pilih jadwal agar muncul di sini."
+        : berikutnya.Topik;
+
+    private string SyncText => terakhirSync == null
+        ? (online ? "Periksa koneksi..." : "Belum ada sinkronisasi")
+        : $"Terakhir {terakhirSync.Value.ToLocalTime():HH:mm}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Sesi.MahasiswaAktif)
+            await MuatData();
+        else
+            loading = false;
+    }
+
+    private async Task MuatData()
+    {
+        loading = true;
+        gagalMuat = false;
+        pesan = null;
+        cacheDipakai = false;
+        terakhirSync = Lokal.AmbilLastSyncAsync();
+
+        var id = Sesi.MahasiswaId;
+        var hasilMahasiswa = await MahasiswaSvc.GetByIdAsync(id);
+        var hasilKonsultasi = await KonsultasiSvc.GetByMahasiswaAsync(id);
+
+        online = hasilMahasiswa.Sukses && hasilKonsultasi.Sukses;
+
+        if (hasilKonsultasi.Sukses)
+        {
+            konsultasi = hasilKonsultasi.Data!;
+            await Lokal.SimpanKonsultasiAsync(konsultasi);
+            terakhirSync = DateTime.Now;
+            await Lokal.SetLastSyncAsync(terakhirSync.Value);
+        }
+        else
+        {
+            konsultasi = (await Lokal.AmbilKonsultasiAsync())
+                .Where(k => k.MahasiswaId == id)
+                .ToList();
+            cacheDipakai = true;
+        }
+
+        if (hasilMahasiswa.Sukses)
+        {
+            mahasiswa = hasilMahasiswa.Data;
+        }
+        else if (konsultasi.Count > 0)
+        {
+            // Kegagalan ambil data mahasiswa: bangun ringkasan dari cache konsultasi.
+            var contoh = konsultasi[0];
+            mahasiswa = new MahasiswaModel
+            {
+                MahasiswaId = id,
+                NamaMahasiswa = contoh.NamaMahasiswa,
+                Nim = contoh.Nim,
+                DosenId = contoh.DosenId,
+                NamaDosenWali = contoh.NamaDosen
+            };
+        }
+
+        berikutnya = konsultasi
+            .Where(k => k.StatusKonsultasi == "Diajukan" || k.StatusKonsultasi == "Disetujui")
+            .OrderBy(k => k.TanggalJadwal)
+            .ThenBy(k => k.JamMulai)
+            .FirstOrDefault();
+
+        if (!hasilMahasiswa.Sukses && konsultasi.Count == 0)
+        {
+            gagalMuat = true;
+            pesan = hasilMahasiswa.Pesan;
+        }
+
+        loading = false;
+    }
+
+    private static string Inisial(string? nama)
+    {
+        if (string.IsNullOrWhiteSpace(nama)) return "?";
+        var bagian = nama.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return bagian.Length >= 2
+            ? $"{bagian[0][0]}{bagian[1][0]}"
+            : bagian[0][0].ToString();
+    }
+}

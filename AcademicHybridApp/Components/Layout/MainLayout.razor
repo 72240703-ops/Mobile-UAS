@@ -1,7 +1,27 @@
+@* ==========================================================================
+   PENJELASAN FILE: Components/Layout/MainLayout.razor  [BAGIAN 2: AcademicHybridApp]
+   Sumber penjelasan: penjelasanmobile.docx
+   --------------------------------------------------------------------------
+   Fungsi Utama:
+     Kerangka tampilan aplikasi. Semua halaman akan muncul di dalam layout ini.
+
+     @inherits LayoutComponentBase .... layout ini punya property Body
+     <NavMenu /> ...................... tampilkan navigasi (navbar)
+     <main class="konten"> @Body </main>  konten halaman muncul di sini
+   ========================================================================== *@
 @inherits LayoutComponentBase
+@inject KoneksiService Koneksi
+@inject HttpClient Http
 
 <NavMenu />
 
 <main class="konten">
     @Body
 </main>
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        await Koneksi.PeriksaAsync(Http);
+    }
+}

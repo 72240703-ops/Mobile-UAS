@@ -1,3 +1,19 @@
+// ============================================================================
+// PENJELASAN FILE: Data/AcademicDbContext.cs              [BAGIAN 1: AcademicApi]
+// Sumber penjelasan: penjelasanmobile.docx
+// ----------------------------------------------------------------------------
+// Fungsi Utama:
+//   File ini adalah "peta" dari database. Dia tahu tabel apa saja yang ada,
+//   kolomnya apa, dan bagaimana hubungan antar tabel.
+//
+//   public DbSet<Dosen> Dosens ............... tabel Dosens
+//   public DbSet<Mahasiswa> Mahasiswas ....... tabel Mahasiswas
+//   OnModelCreating(ModelBuilder) ............ konfigurasi model + seed data
+//     -> HasIndex(Nidn).IsUnique() .......... NIDN dosen harus unik
+//     -> HasIndex(Nim).IsUnique() ........... NIM mahasiswa harus unik
+//     -> relasi Mahasiswa -> Dosen (lihat komentar di OnModelCreating)
+//     -> HasData(...) ....................... seed data awal: 15 dosen + 15 mahasiswa
+// ============================================================================
 using AcademicApi.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,17 +28,65 @@ public class AcademicDbContext : DbContext
 
     public DbSet<Dosen> Dosens => Set<Dosen>();
     public DbSet<Mahasiswa> Mahasiswas => Set<Mahasiswa>();
+    public DbSet<JadwalKonsultasi> JadwalKonsultasis => Set<JadwalKonsultasi>();
+    public DbSet<Konsultasi> Konsultasis => Set<Konsultasi>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        // NIDN harus unik: tidak boleh ada dua dosen dengan NIDN sama.
         modelBuilder.Entity<Dosen>().HasIndex(d => d.Nidn).IsUnique();
+        // NIM harus unik: tidak boleh ada dua mahasiswa dengan NIM sama.
         modelBuilder.Entity<Mahasiswa>().HasIndex(m => m.Nim).IsUnique();
 
+        // === KONFIGURASI RELASI Mahasiswa -> Dosen (one-to-many) ===
         modelBuilder.Entity<Mahasiswa>()
-            .HasOne(m => m.Dosen)
-            .WithMany(d => d.Mahasiswas)
-            .HasForeignKey(m => m.DosenId)
-            .OnDelete(DeleteBehavior.Restrict);
+            .HasOne(m => m.Dosen)              // setiap mahasiswa punya SATU dosen (dosen wali)
+            .WithMany(d => d.Mahasiswas)       // setiap dosen punya BANYAK mahasiswa
+            .HasForeignKey(m => m.DosenId)     // kolom foreign key di tabel Mahasiswa = DosenId
+            .OnDelete(DeleteBehavior.Restrict); // kalau dosen dihapus tapi masih punya mahasiswa -> tolak (RESTRICT)
+
+        // === KONFIGURASI RELASI JadwalKonsultasi -> Dosen (one-to-many) ===
+        modelBuilder.Entity<JadwalKonsultasi>()
+            .HasOne(j => j.Dosen)              // satu dosen bisa punya banyak jadwal
+            .WithMany(d => d.JadwalKonsultasis) // dosen punya daftar jadwalnya
+            .HasForeignKey(j => j.DosenId)      // FK di tabel JadwalKonsultasis
+            .OnDelete(DeleteBehavior.Restrict); // jangan hapus dosen yang punya jadwal
+
+        // === KONFIGURASI RELASI Konsultasi -> Jadwal (many-to-one) ===
+        // Satu jadwal hanya boleh dipakai satu mahasiswa, sehingga JadwalKonsultasiId
+        // di tabel Konsultasis harus unik (1 jadwal : 0..1 konsultasi).
+        modelBuilder.Entity<Konsultasi>()
+            .HasOne(k => k.Jadwal)
+            .WithMany()
+            .HasForeignKey(k => k.JadwalKonsultasiId)
+            .OnDelete(DeleteBehavior.Restrict); // jadwal yang dipakai tidak bisa dihapus
+
+        // === KONFIGURASI RELASI Konsultasi -> Mahasiswa (many-to-one) ===
+        modelBuilder.Entity<Konsultasi>()
+            .HasOne(k => k.Mahasiswa)
+            .WithMany(m => m.Konsultasis)
+            .HasForeignKey(k => k.MahasiswaId)
+            .OnDelete(DeleteBehavior.Cascade); // menghapus mahasiswa juga menghapus konsulasinya
+
+        // Unique: satu jadwal hanya boleh memiliki SATU konsultasi aktif
+        // (Diajukan/Disetujui). Konsultasi yang Ditolak/Dibatalkan/Selesai
+        // tidak menghambat jadwal dipakai lagi (mis. setelah penolakan/pembatalan).
+        modelBuilder.Entity<Konsultasi>()
+            .HasIndex(k => k.JadwalKonsultasiId)
+            .IsUnique()
+            .HasFilter("\"StatusKonsultasi\" IN ('Diajukan', 'Disetujui')")
+            .HasDatabaseName("UX_Konsultasi_Jadwal_Actif");
+
+        // Unique: satu mahasiswa tidak boleh mengajukan konsultasi dua kali
+        // untuk jadwal yang sama (kombinasi MahasiswaId + JadwalKonsultasiId).
+        modelBuilder.Entity<Konsultasi>()
+            .HasIndex(k => new { k.MahasiswaId, k.JadwalKonsultasiId })
+            .IsUnique()
+            .HasDatabaseName("UX_Konsultasi_Mahasiswa_Jadwal");
+
+        // Indeks pendukung query riwayat per mahasiswa/dosen dan status.
+        modelBuilder.Entity<Konsultasi>().HasIndex(k => k.MahasiswaId);
+        modelBuilder.Entity<Konsultasi>().HasIndex(k => k.StatusKonsultasi);
 
         // Seed: 15 dosen
         modelBuilder.Entity<Dosen>().HasData(

@@ -1,3 +1,25 @@
+// ============================================================================
+// PENJELASAN FILE: Controllers/DosenController.cs          [BAGIAN 1: AcademicApi]
+// Sumber penjelasan: penjelasanmobile.docx
+// ----------------------------------------------------------------------------
+// Fungsi Utama:
+//   Ini adalah "pintu masuk" untuk semua operasi dosen. Kalau aplikasi mobile
+//   mau lihat / menambah / mengubah / menghapus dosen, semua lewat file ini.
+//
+//   using statements .............................. import namespace yang dipakai
+//   [ApiController] ............................... penanda API controller
+//                                                   (validasi model otomatis)
+//   [Route("api/[controller]")] ................... route otomatis -> /api/Dosen
+//   class DosenController : ControllerBase ......... class controller-nya
+//   private readonly AcademicDbContext _db ......... objek database context
+//   Constructor(DosenController) .................. dependency injection DbContext
+//   [HttpGet] GetAll([FromQuery] string? cari) ..... GET daftar dosen + pencarian
+//   [HttpGet("{id}")] GetById(int id) .............. GET satu dosen
+//   [HttpPost] Create(DosenDto dto) ............... POST tambah dosen
+//   [HttpPut("{id}")] Update(int id, DosenDto dto) . PUT ubah dosen
+//   [HttpDelete("{id}")] Delete(int id) ............ DELETE hapus dosen
+//   KeDto(Dosen) ................................... Model -> DTO (hindari duplikasi)
+// ============================================================================
 using AcademicApi.Data;
 using AcademicApi.DTOs;
 using AcademicApi.Models;
@@ -19,16 +41,20 @@ public class DosenController : ControllerBase
 
     // GET /api/dosen  atau  /api/dosen?cari=anita  (pencarian case-insensitive)
     [HttpGet]
-    public async Task<ActionResult<List<DosenDto>>> GetAll([FromQuery] string? cari)
+    public async Task<ActionResult<List<DosenDto>>> GetAll([FromQuery] string? cari) //cari dosen
     {
+        // Mulai dari seluruh data tabel Dosens; query dibangun bertahap (bisa difilter).
         var query = _db.Dosens.AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(cari))
         {
+            // Pola SQL LIKE: %cari% = cocok di mana saja di dalam teks.
             string pola = $"%{cari}%";
+            // Filter: nama ATAU NIDN mengandung kata cari (case-insensitive di SQLite).
             query = query.Where(d => EF.Functions.Like(d.NamaDosen, pola) || EF.Functions.Like(d.Nidn, pola));
         }
 
+        // Eksekusi query: urutkan nama, proyeksikan ke DosenDto, baru jalankan ke database.
         var data = await query
             .OrderBy(d => d.NamaDosen)
             .Select(d => new DosenDto
@@ -55,7 +81,7 @@ public class DosenController : ControllerBase
     }
 
     [HttpPost]
-    public async Task<ActionResult<DosenDto>> Create(DosenDto dto)
+    public async Task<ActionResult<DosenDto>> Create(DosenDto dto) //tambah dosen
     {
         bool nidnSudahAda = await _db.Dosens.AnyAsync(d => d.Nidn == dto.Nidn);
         if (nidnSudahAda)
@@ -76,7 +102,7 @@ public class DosenController : ControllerBase
     }
 
     [HttpPut("{id}")]
-    public async Task<IActionResult> Update(int id, DosenDto dto)
+    public async Task<IActionResult> Update(int id, DosenDto dto) //edit dosen
     {
         var dosen = await _db.Dosens.FindAsync(id);
         if (dosen == null)
@@ -97,7 +123,7 @@ public class DosenController : ControllerBase
     }
 
     [HttpDelete("{id}")]
-    public async Task<IActionResult> Delete(int id)
+    public async Task<IActionResult> Delete(int id) //hapus dosen
     {
         var dosen = await _db.Dosens.FindAsync(id);
         if (dosen == null)
@@ -110,12 +136,19 @@ public class DosenController : ControllerBase
                 pesan = $"Dosen {dosen.NamaDosen} tidak dapat dihapus karena masih menjadi dosen wali mahasiswa."
             });
 
+        bool adaJadwal = await _db.JadwalKonsultasis.AnyAsync(j => j.DosenId == id);
+        if (adaJadwal)
+            return Conflict(new
+            {
+                pesan = $"Dosen {dosen.NamaDosen} tidak dapat dihapus karena masih memiliki jadwal konsultasi."
+            });
+
         _db.Dosens.Remove(dosen);
         await _db.SaveChangesAsync();
         return NoContent();
     }
 
-    private static DosenDto KeDto(Dosen d) => new DosenDto
+    private static DosenDto KeDto(Dosen d) => new DosenDto //Method kecil untuk mengubah Dosen (entity/model) menjadi DosenDto, supaya kode tidak berulang. Dipakai di GetById dan Create.
     {
         DosenId = d.DosenId,
         Nidn = d.Nidn,

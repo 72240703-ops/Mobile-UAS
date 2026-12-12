@@ -1,4 +1,42 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+﻿// ============================================================================
+// PENJELASAN FILE: Migrations/20261015043631_SeedData15.cs  [BAGIAN 1: AcademicApi]
+// Sumber penjelasan: penjelasanmobile.docx
+// ----------------------------------------------------------------------------
+// Fungsi Utama:
+//   File ini dibuat OTOMATIS oleh EF Core. Tugasnya: membuat tabel di database
+//   + memasukkan data awal. Jangan diedit manual (kecuali tanda komentar ini).
+//
+//   Fungsi Migrations:
+//     Version control untuk database. Setiap perubahan model di-capture jadi
+//     file C# sehingga struktur DB selalu bisa direproduksi.
+//
+//   Kenapa namanya SeedData15:
+//     Karena migration ini sekalian membuat 15 data dosen + 15 mahasiswa.
+//
+//   Isi file:
+//     #nullable disable ......................... nonaktifkan nullable reference types
+//     #pragma warning disable CA1814 ............. sembunyikan warning (prefer jagged arrays)
+//     namespace AcademicApi.Migrations .......... namespace migrasi
+//     public partial class SeedData15 : Migration . "partial" = bisa dipotong-potong
+//     protected override void Up(...) ........... jalan saat migrasi dijalankan
+//     protected override void Down(...) ......... jalan kalau migrasi dibatalkan (rollback)
+//
+//   Langkah di dalam Up():
+//     CreateTable("Dosens") ...... buat tabel Dosens (DosenId PK, Nidn, NamaDosen,
+//                                 Email, Prodi) + primary key PK_Dosens
+//     CreateTable("Mahasiswas") .. buat tabel Mahasiswas + foreign key ke Dosens
+//                                 (onDelete: Restrict)
+//     InsertData("Dosens") ....... masukkan 15 data dosen awal
+//     InsertData("Mahasiswas") ... masukkan 15 data mahasiswa awal
+//     CreateIndex("IX_Dosens_Nidn", unique) ...... index unik NIDN di Dosens
+//     CreateIndex("IX_Mahasiswas_DosenId") ....... index DosenId di Mahasiswas
+//     CreateIndex("IX_Mahasiswas_Nim", unique) ... index unik NIM di Mahasiswas
+//
+//   Langkah di dalam Down() (urutan terbalik, tabel ber-FK duluan):
+//     DropTable("Mahasiswas") .... hapus tabel Mahasiswas dulu (yang punya foreign key)
+//     DropTable("Dosens") ........ baru hapus tabel Dosens
+// ============================================================================
+using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
@@ -12,6 +50,7 @@ namespace AcademicApi.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            // Buat tabel Dosens: DosenId auto-increment, Nidn/NamaDosen/Email/Prodi bertipe TEXT.
             migrationBuilder.CreateTable(
                 name: "Dosens",
                 columns: table => new
@@ -28,6 +67,8 @@ namespace AcademicApi.Migrations
                     table.PrimaryKey("PK_Dosens", x => x.DosenId);
                 });
 
+            // Buat tabel Mahasiswas + foreign key ke Dosens (Restrict: tidak bisa dihapus
+            // kalau masih ada mahasiswa yang mengacu ke dosen tsb).
             migrationBuilder.CreateTable(
                 name: "Mahasiswas",
                 columns: table => new
@@ -51,6 +92,7 @@ namespace AcademicApi.Migrations
                         onDelete: ReferentialAction.Restrict);
                 });
 
+            // Masukkan 15 data dosen awal (seed).
             migrationBuilder.InsertData(
                 table: "Dosens",
                 columns: new[] { "DosenId", "Email", "NamaDosen", "Nidn", "Prodi" },
@@ -73,6 +115,7 @@ namespace AcademicApi.Migrations
                     { 15, "oscar@kampus.ac.id", "Oscar Nugraha, M.T.", "0656789012", "Informatika" }
                 });
 
+            // Masukkan 15 data mahasiswa awal (seed), masing-masing merujuk ke dosen wali.
             migrationBuilder.InsertData(
                 table: "Mahasiswas",
                 columns: new[] { "MahasiswaId", "Angkatan", "DosenId", "Email", "NamaMahasiswa", "Nim" },
@@ -95,17 +138,20 @@ namespace AcademicApi.Migrations
                     { 15, 2026, 8, "rizky@student.kampus.ac.id", "Rizky Pratama", "72260015" }
                 });
 
+            // Index unik NIDN di Dosens.
             migrationBuilder.CreateIndex(
                 name: "IX_Dosens_Nidn",
                 table: "Dosens",
                 column: "Nidn",
                 unique: true);
 
+            // Index DosenId di Mahasiswas (bukan unik: banyak mahasiswa per dosen).
             migrationBuilder.CreateIndex(
                 name: "IX_Mahasiswas_DosenId",
                 table: "Mahasiswas",
                 column: "DosenId");
 
+            // Index unik NIM di Mahasiswas.
             migrationBuilder.CreateIndex(
                 name: "IX_Mahasiswas_Nim",
                 table: "Mahasiswas",
@@ -114,6 +160,7 @@ namespace AcademicApi.Migrations
         }
 
         /// <inheritdoc />
+        // ROLLBACK: batalkan migration ini.
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropTable(

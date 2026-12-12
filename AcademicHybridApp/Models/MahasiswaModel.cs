@@ -1,3 +1,20 @@
+// ============================================================================
+// PENJELASAN FILE: Models/MahasiswaModel.cs           [BAGIAN 2: AcademicHybridApp]
+// Sumber penjelasan: penjelasanmobile.docx
+// ----------------------------------------------------------------------------
+// Fungsi Utama:
+//   Representasi mahasiswa di frontend. Ada NamaDosenWali untuk display.
+//
+//   MahasiswaId ............. ID mahasiswa (primary key)
+//   Nim ..................... [Required] + [RegularExpression(^\d+$)] ->
+//                             NIM hanya boleh angka; + [StringLength(20)]
+//   NamaMahasiswa ........... [Required] + [RegularExpression(^[a-zA-Z\s\.,'\-]+$)]
+//                             -> hanya huruf, spasi, titik, koma, tanda petik
+//   Email ................... [Required] + [EmailAddress] + [StringLength(100)]
+//   Angkatan ................ [Range(2020, 2026)], default 2024
+//   DosenId ................. [Range(1, int.MaxValue)] -> dosen wali wajib dipilih
+//   NamaDosenWali (string?) . nama dosen wali, hanya untuk display (bukan input)
+// ============================================================================
 using System.ComponentModel.DataAnnotations;
 
 namespace AcademicHybridApp.Models;

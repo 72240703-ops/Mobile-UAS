@@ -1,3 +1,22 @@
+@* ==========================================================================
+   PENJELASAN FILE: Components/Shared/Notifikasi.razor  [BAGIAN 2: AcademicHybridApp]
+   Sumber penjelasan: penjelasanmobile.docx
+   --------------------------------------------------------------------------
+   Fungsi Utama:
+     Banner notifikasi sukses/gagal dengan tombol close.
+     Warna hijau untuk sukses, merah untuk gagal.
+
+     @if (!string.IsNullOrEmpty(Pesan)) ... tampilkan hanya kalau ada pesan
+     class="notif @(Sukses ? "notif-sukses" : "notif-gagal")"
+       -> menentukan warna banner
+     <button class="notif-tutup" @onclick="Tutup"> ... tombol tutup (x)
+
+     @code { ... }
+     [Parameter] Pesan (string?) ... teks yang ditampilkan
+     [Parameter] Sukses (bool) .... true = hijau, false = merah
+     [Parameter] OnTutup ........... dipanggil saat tombol tutup diklik
+     Tutup() ...................... memanggil OnTutup.InvokeAsync()
+   ========================================================================== *@
 @if (!string.IsNullOrEmpty(Pesan))
 {
     <div class="notif @(Sukses ? "notif-sukses" : "notif-gagal")">

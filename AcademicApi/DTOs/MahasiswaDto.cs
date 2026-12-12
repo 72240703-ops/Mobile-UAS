@@ -1,3 +1,24 @@
+// ============================================================================
+// PENJELASAN FILE: DTOs/MahasiswaDto.cs                 [BAGIAN 1: AcademicApi]
+// Sumber penjelasan: penjelasanmobile.docx
+// ----------------------------------------------------------------------------
+// Fungsi Utama:
+//   Sama seperti DosenDto, tapi untuk mahasiswa. Ada satu field tambahan:
+//   NamaDosenWali (hasil join, tidak ada di tabel).
+//
+//   using System.ComponentModel.DataAnnotations ......... namespace untuk validasi
+//                                                        (Required, StringLength, Range, dll)
+//   namespace AcademicApi.DTOs ........................ lokasi file ini dalam proyek
+//   public class MahasiswaDto ......................... wadah data mahasiswa yang dikirim via API
+//   MahasiswaId ...................................... ID mahasiswa (primary key)
+//   [Required] + [StringLength(20)]  Nim ............. NIM wajib, maks 20 karakter
+//   [Required] + [StringLength(100)] NamaMahasiswa ... nama wajib, maks 100 karakter
+//   [Required] + [EmailAddress] + [StringLength(100)] Email .. email wajib & format valid
+//   [Range(2020, 2026)] Angkatan ..................... angkatan dibatasi tahun 2020-2026
+//   [Range(1, int.MaxValue)] DosenId ................. dosen wali wajib dipilih (tidak boleh 0)
+//   NamaDosenWali (string?) .......................... nama dosen wali, hanya untuk display
+//                                                    (tidak ada di tabel Mahasiswas)
+// ============================================================================
 using System.ComponentModel.DataAnnotations;
 
 namespace AcademicApi.DTOs;

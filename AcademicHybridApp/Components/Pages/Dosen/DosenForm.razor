@@ -1,3 +1,23 @@
+@* ==========================================================================
+   PENJELASAN FILE: Components/Pages/Dosen/DosenForm.razor  [BAGIAN 2: HybridApp]
+   Sumber penjelasan: penjelasanmobile.docx
+   --------------------------------------------------------------------------
+   Fungsi Utama:
+     Form untuk menambah atau mengedit dosen. Satu form, dua fungsi.
+
+     @page "/dosen/tambah" ............ route tambah (Id = 0)
+     @page "/dosen/edit/{Id:int}" ..... route edit (Id > 0)
+     @inject DosenService ............. service API dosen
+     @inject NotifikasiService ........ simpan pesan sukses antar halaman
+     @inject NavigationManager ....... pindah halaman setelah simpan
+
+     ModeEdit => Id > 0 ............. true = edit, false = tambah
+     OnInitializedAsync() ............ kalau edit: ambil data dosen dari API
+     Simpan() ........................ panggil UbahAsync (edit) atau TambahAsync (tambah)
+     daftarProdi ..................... array statis pilihan program studi (dropdown)
+     <EditForm> + DataAnnotationsValidator ... validasi otomatis dari DosenModel
+     InputSelect Prodi ............... dropdown program studi
+   ========================================================================== *@
 @page "/dosen/tambah"
 @page "/dosen/edit/{Id:int}"
 @inject DosenService DosenSvc
@@ -69,14 +89,16 @@ else
 }
 
 @code {
+    // Id dari URL: 0 = tambah, > 0 = edit
     [Parameter] public int Id { get; set; }
 
-    private DosenModel model = new();
-    private bool loading = true;
-    private bool dataSiap;
-    private bool menyimpan;
-    private string? pesan;
+    private DosenModel model = new();   // objek dosen yang di-bind ke form
+    private bool loading = true;        // sedang memuat data
+    private bool dataSiap;              // data siap ditampilkan
+    private bool menyimpan;             // tombol sedang menunggu respons API
+    private string? pesan;              // pesan notifikasi (sukses/gagal)
 
+    // Daftar program studi untuk dropdown. readonly = tidak bisa diubah.
     private static readonly string[] daftarProdi = new[]
     {
         "Manajemen",
@@ -86,12 +108,15 @@ else
         "Kedokteran"
     };
 
+    // Mode edit kalau Id > 0. Kalau Id = 0 -> mode tambah.
     private bool ModeEdit => Id > 0;
 
+    // Dipanggil otomatis Blazor saat halaman pertama kali dimuat.
     protected override async Task OnInitializedAsync()
     {
         if (ModeEdit)
         {
+            // Mode edit: ambil data dosen dari API berdasarkan ID, lalu isi form.
             var hasil = await DosenSvc.GetByIdAsync(Id);
             if (hasil.Sukses)
             {
@@ -100,20 +125,23 @@ else
             }
             else
             {
+                // Ambil gagal (mis. ID tidak ada / API mati): simpan pesan error.
                 pesan = hasil.Pesan;
             }
         }
         else
         {
+            // Mode tambah: langsung siapkan form kosong.
             dataSiap = true;
         }
 
         loading = false;
     }
 
+    // Simpan data: panggil UbahAsync (edit) atau TambahAsync (tambah).
     private async Task Simpan()
     {
-        menyimpan = true;
+        menyimpan = true;   // tombol jadi disabled + teks "Menyimpan..."
 
         var hasil = ModeEdit
             ? await DosenSvc.UbahAsync(Id, model)
@@ -123,11 +151,13 @@ else
 
         if (hasil.Sukses)
         {
+            // Simpan pesan sukses di NotifikasiService, lalu kembali ke halaman daftar.
             Notif.Atur(hasil.Pesan, true);
             Nav.NavigateTo("dosen");
         }
         else
         {
+            // Gagal: tampilkan pesan error dari API di halaman ini.
             pesan = hasil.Pesan;
         }
     }

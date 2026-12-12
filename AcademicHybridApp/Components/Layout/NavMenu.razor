@@ -1,9 +1,108 @@
+@* ==========================================================================
+   PENJELASAN FILE: Components/Layout/NavMenu.razor     [BAGIAN 2: AcademicHybridApp]
+   Sumber penjelasan: penjelasanmobile.docx
+   --------------------------------------------------------------------------
+   Fungsi Utama:
+     Navbar dengan 3 tombol navigasi.
+
+     <nav class="navbar"> .............. element navigasi
+     <span class="navbar-judul"> ...... judul di kiri navbar ("Sistem Akademik")
+     <div class="navbar-menu"> ........ container menu navigasi
+       <NavLink href=""> ............. link ke halaman beranda (Match = All)
+       <NavLink href="dosen"> ........ link ke /dosen (Daftar Dosen)
+       <NavLink href="mahasiswa"> .... link ke /mahasiswa (Daftar Mahasiswa)
+   ========================================================================== *@
+@inject SesiService Sesi
+@inject NavigationManager Nav
+@implements IDisposable
+
 <nav class="navbar">
-    <span class="navbar-judul">Sistem Akademik</span>
+    <NavLink href="" Match="NavLinkMatch.All" class="navbar-judul">Sistem Perwalian</NavLink>
 
     <div class="navbar-menu">
-        <NavLink href="" Match="NavLinkMatch.All">Beranda</NavLink>
-        <NavLink href="dosen">Dosen</NavLink>
-        <NavLink href="mahasiswa">Mahasiswa</NavLink>
+        @if (Sesi.PetugasAktif)
+        {
+            <NavLink href="" Match="NavLinkMatch.All">Beranda</NavLink>
+            <NavLink href="dosen">Daftar Dosen</NavLink>
+            <NavLink href="mahasiswa">Daftar Mahasiswa</NavLink>
+        }
+        else if (Sesi.MahasiswaAktif)
+        {
+            <NavLink href="dashboard-mahasiswa">Dashboard</NavLink>
+            <NavLink href="mahasiswa/pilih-jadwal">Pilih Jadwal</NavLink>
+            <NavLink href="mahasiswa/konsultasi-saya">Konsultasi Saya</NavLink>
+            <NavLink href="mahasiswa/draft">Draft Offline</NavLink>
+            <NavLink href="mahasiswa/sinkronisasi">Sinkronisasi</NavLink>
+        }
+        else if (Sesi.DosenAktif)
+        {
+            <NavLink href="dashboard-dosen">Dashboard</NavLink>
+            <NavLink href="dosen/jadwal-saya">Jadwal Saya</NavLink>
+            <NavLink href="dosen/permohonan">Permohonan</NavLink>
+        }
+
+        <NavLink href="pilih-pengguna">Pilih Mode</NavLink>
+
+        <details class="navbar-profil-menu">
+            <summary class="navbar-profil">
+                <span class="navbar-avatar">@Inisial(Sesi.NamaAktif)</span>
+                <span class="navbar-profil-teks">
+                    <strong>@Sesi.NamaAktif</strong>
+                    <small>Mode @LabelTipe(Sesi.Tipe)</small>
+                </span>
+                <span class="navbar-profil-panah">⌄</span>
+            </summary>
+            <div class="navbar-profil-dropdown">
+                <div class="navbar-profil-judul">Ganti mode</div>
+                <button type="button" class="navbar-mode-petugas"
+                        @onclick="MasukPetugas"
+                        @onclick:stopPropagation="true"
+                        @onclick:preventDefault="true">
+                    Petugas Akademik
+                </button>
+                <NavLink href="pilih-pengguna">Pilih Mahasiswa / Dosen</NavLink>
+            </div>
+        </details>
     </div>
 </nav>
+
+@code {
+    protected override void OnInitialized()
+    {
+        Sesi.Berubah += SaatSesiBerubah;
+    }
+
+    private void SaatSesiBerubah()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        Sesi.Berubah -= SaatSesiBerubah;
+    }
+
+    private void MasukPetugas()
+    {
+        // Satu jalur perpindahan yang sama untuk Mahasiswa maupun Dosen.
+        Sesi.MasukPetugas();
+        Nav.NavigateTo("/", forceLoad: false);
+    }
+
+    private static string LabelTipe(string? tipe) => tipe switch
+    {
+        "Petugas" => "Petugas Akademik",
+        "Mahasiswa" => "Mahasiswa",
+        "Dosen" => "Dosen",
+        _ => "Petugas Akademik"
+    };
+
+    private static string Inisial(string? nama)
+    {
+        if (string.IsNullOrWhiteSpace(nama)) return "?";
+        var bagian = nama.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return bagian.Length > 1
+            ? $"{bagian[0][0]}{bagian[^1][0]}".ToUpperInvariant()
+            : bagian[0][0].ToString().ToUpperInvariant();
+    }
+}

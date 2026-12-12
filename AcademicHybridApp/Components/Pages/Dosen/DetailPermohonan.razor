@@ -1,0 +1,294 @@
+@* ============================================================================
+   PENJELASAN FILE: Components/Pages/Dosen/DetailPermohonan.razor
+   [BAGIAN 2: HybridApp]
+   Sumber penjelasan: Project_Akhir_Semester_Pemrograman_Mobile_Blazor_Hybrid.pdf
+   ---------------------------------------------------------------------------
+   Fungsi Utama:
+     Detail permohonan & hasil konsultasi (PDF 9.2): detail mahasiswa/jadwal/
+     topik/deskripsi, setujui, tolak disertai alasan, dan isi catatan dosen
+     untuk menyelesaikan konsultasi. Dosen hanya memproses konsultasi
+     mahasiswa bimbingannya (divalidasi di frontend + backend).
+   ========================================================================== *@
+@page "/dosen/permohonan/{Id:int}"
+@inject SesiService Sesi
+@inject KonsultasiService KonsultasiSvc
+
+<div class="hal-judul">
+    <div class="hal-ikon">📋</div>
+    <div class="hal-judul-teks">
+        <h2>Detail Permohonan</h2>
+        <p class="hal-sub">@((konsultasi?.NamaMahasiswa ?? "Memuat permohonan..."))</p>
+    </div>
+    @if (konsultasi != null && !bukanWali)
+    {
+        <BadgeStatus Status="@konsultasi.StatusKonsultasi" Jenis="konsultasi" />
+    }
+</div>
+
+@if (!Sesi.DosenAktif)
+{
+    <div class="notif notif-peringatan">
+        Dosen belum dipilih. <a href="pilih-pengguna">Pilih dosen atau mahasiswa</a>.
+    </div>
+}
+else if (loading)
+{
+    <p class="info">Memuat detail...</p>
+}
+else if (gagalMuat)
+{
+    <div class="notif notif-gagal">@pesan</div>
+    <button class="btn btn-utama" @onclick="MuatData">Coba Lagi</button>
+}
+else if (konsultasi == null)
+{
+    <div class="notif notif-gagal">Permohonan dengan ID @Id tidak ditemukan.</div>
+    <a href="dosen/permohonan" class="btn btn-batal">Kembali</a>
+}
+else if (bukanWali)
+{
+    <div class="notif notif-peringatan">
+        Konsultasi ini bukan bagian dari mahasiswa bimbingan dosen aktif.
+    </div>
+    <a href="dosen/permohonan" class="btn btn-batal">Kembali ke Permohonan</a>
+}
+else
+{
+    @if (pesan != null)
+    {
+        <Notifikasi Pesan="@pesan" Sukses="@pesanSukses" OnTutup="@(() => pesan = null)" />
+    }
+
+    <div class="detail-grid">
+        <div class="detail-kotak">
+            <h3>Jadwal</h3>
+            <p><span class="label">Tanggal:</span> @konsultasi.TanggalJadwal.ToString("dd MMMM yyyy")</p>
+            <p><span class="label">Jam:</span> @($"{konsultasi.JamMulai:HH:mm} - {konsultasi.JamSelesai:HH:mm}")</p>
+            <p><span class="label">Metode:</span> @(konsultasi.Metode == "TatapMuka" ? "Tatap Muka" : "Online")</p>
+            <p><span class="label">Lokasi:</span> @konsultasi.Lokasi</p>
+        </div>
+
+        <div class="detail-kotak">
+            <h3>Mahasiswa</h3>
+            <p><span class="label">Nama:</span> @konsultasi.NamaMahasiswa</p>
+            <p><span class="label">NIM:</span> @konsultasi.Nim</p>
+            <p><span class="label">Dosen Wali:</span> @konsultasi.NamaDosen</p>
+            <p><span class="label">Diajukan:</span> @konsultasi.TanggalPengajuan.ToString("dd/MM/yyyy HH:mm")</p>
+        </div>
+
+        <div class="detail-kotak">
+            <h3>Topik &amp; Deskripsi</h3>
+            <p><span class="label">Topik:</span> @konsultasi.Topik</p>
+            <p class="kotak-isi">@konsultasi.Deskripsi</p>
+        </div>
+
+        <div class="detail-kotak">
+            <h3>Hasil / Check-in</h3>
+            @if (!string.IsNullOrWhiteSpace(konsultasi.AlasanPenolakan))
+            {
+                <p><span class="label">Alasan penolakan:</span> @konsultasi.AlasanPenolakan</p>
+            }
+            @if (!string.IsNullOrWhiteSpace(konsultasi.CatatanDosen))
+            {
+                <p><span class="label">Catatan dosen:</span> @konsultasi.CatatanDosen</p>
+            }
+            @if (string.IsNullOrWhiteSpace(konsultasi.AlasanPenolakan) && string.IsNullOrWhiteSpace(konsultasi.CatatanDosen))
+            {
+                <p class="label">Belum ada catatan dosen.</p>
+            }
+            <p><span class="label">Check-in:</span> @CheckInTeks()</p>
+        </div>
+    </div>
+
+    @if (konsultasi.StatusKonsultasi == "Diajukan")
+    {
+        <div class="detail-kotak" style="margin-bottom:16px">
+            <h3>Tindakan Dosen</h3>
+            <div class="form-tombol" style="justify-content:flex-start; flex-wrap:wrap">
+                <button class="btn btn-utama" @onclick="Setujui" disabled="@sedangAksi">
+                    @(sedangAksi ? "Memproses..." : "Setujui Konsultasi")
+                </button>
+                <button class="btn btn-bahaya" @onclick="() => tolakBuka = true" disabled="@sedangAksi">
+                    Tolak
+                </button>
+            </div>
+        </div>
+    }
+    else if (konsultasi.StatusKonsultasi == "Disetujui")
+    {
+        <div class="form-kotak" style="margin-bottom:16px">
+            <h3>Catatan Hasil Konsultasi</h3>
+            <div class="form-grup">
+                <label>Catatan / Hasil Bimbingan</label>
+                <InputTextArea @bind-Value="catatan" class="input" rows="5" />
+            </div>
+            <div class="form-tombol">
+                <button class="btn btn-utama" @onclick="Selesaikan" disabled="@sedangAksi">
+                    @(sedangAksi ? "Menyimpan..." : "Selesaikan Konsultasi")
+                </button>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="notif notif-peringatan">
+            Konsultasi berstatus @konsultasi.StatusKonsultasi dan tidak lagi dapat diproses.
+        </div>
+    }
+
+    <div class="form-tombol">
+        <a href="dosen/permohonan" class="btn btn-batal">Kembali</a>
+    </div>
+
+    @if (tolakBuka)
+    {
+        <div class="modal-latar">
+            <div class="modal-kotak">
+                <h3>Tolak Konsultasi</h3>
+                <p>Berikan alasan penolakan untuk mahasiswa.</p>
+
+                <div class="form-grup">
+                    <label>Alasan Penolakan</label>
+                    <InputTextArea @bind-Value="alasan" class="input" rows="4" />
+                    @if (!string.IsNullOrEmpty(alasanError))
+                    {
+                        <div class="validation-message">@alasanError</div>
+                    }
+                </div>
+
+                <div class="modal-tombol">
+                    <button class="btn btn-batal" @onclick="() => tolakBuka = false" disabled="@sedangAksi">Batal</button>
+                    <button class="btn btn-bahaya" @onclick="KonfirmasiTolak" disabled="@sedangAksi">
+                        @(sedangAksi ? "Memproses..." : "Tolak Konsultasi")
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private KonsultasiModel? konsultasi;
+    private bool loading = true;
+    private bool gagalMuat;
+    private bool bukanWali;
+    private bool sedangAksi;
+    private bool tolakBuka;
+    private string catatan = "";
+    private string alasan = "";
+    private string alasanError = "";
+    private string? pesan;
+    private bool pesanSukses;
+
+    private string CheckInTeks() => konsultasi?.WaktuCheckIn.HasValue == true
+        ? $" {konsultasi.WaktuCheckIn.Value:dd/MM/yyyy HH:mm}"
+        : " Belum check-in";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Sesi.DosenAktif)
+            await MuatData();
+        else
+            loading = false;
+    }
+
+    private async Task MuatData()
+    {
+        loading = true;
+        gagalMuat = false;
+        pesan = null;
+
+        var hasil = await KonsultasiSvc.GetByIdAsync(Id);
+        if (hasil.Sukses && hasil.Data != null)
+        {
+            konsultasi = hasil.Data;
+            bukanWali = konsultasi.DosenId != Sesi.DosenId;
+            catatan = konsultasi.CatatanDosen ?? "";
+        }
+        else
+        {
+            gagalMuat = true;
+            pesan = hasil.Pesan;
+        }
+
+        loading = false;
+    }
+
+    private async Task Setujui()
+    {
+        if (sedangAksi) return;
+        sedangAksi = true;
+        pesan = null;
+
+        var hasil = await KonsultasiSvc.SetujuiAsync(Id, Sesi.DosenId);
+        sedangAksi = false;
+
+        if (hasil.Sukses)
+        {
+            pesan = "Konsultasi disetujui.";
+            pesanSukses = true;
+            await MuatData();
+        }
+        else
+        {
+            pesan = hasil.Pesan;
+            pesanSukses = false;
+        }
+    }
+
+    private async Task KonfirmasiTolak()
+    {
+        if (sedangAksi) return;
+
+        if (string.IsNullOrWhiteSpace(alasan))
+        {
+            alasanError = "Alasan penolakan wajib diisi.";
+            return;
+        }
+
+        sedangAksi = true;
+        alasanError = "";
+        pesan = null;
+
+        var hasil = await KonsultasiSvc.TolakAsync(Id, alasan.Trim(), Sesi.DosenId);
+        sedangAksi = false;
+        tolakBuka = false;
+
+        if (hasil.Sukses)
+        {
+            pesan = "Permohonan ditolak.";
+            pesanSukses = true;
+            await MuatData();
+        }
+        else
+        {
+            pesan = hasil.Pesan;
+            pesanSukses = false;
+        }
+    }
+
+    private async Task Selesaikan()
+    {
+        if (sedangAksi) return;
+        sedangAksi = true;
+        pesan = null;
+
+        var hasil = await KonsultasiSvc.SelesaikanAsync(
+            Id, string.IsNullOrWhiteSpace(catatan) ? null : catatan.Trim(), Sesi.DosenId);
+        sedangAksi = false;
+
+        if (hasil.Sukses)
+        {
+            pesan = "Konsultasi diselesaikan dan catatan disimpan.";
+            pesanSukses = true;
+            await MuatData();
+        }
+        else
+        {
+            pesan = hasil.Pesan;
+            pesanSukses = false;
+        }
+    }
+}

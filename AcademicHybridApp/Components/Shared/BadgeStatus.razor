@@ -1,0 +1,41 @@
+@* ============================================================================
+   PENJELASAN FILE: Components/Shared/BadgeStatus.razor  [BAGIAN 2: HybridApp]
+   Sumber penjelasan: Project_Akhir_Semester_Pemrograman_Mobile_Blazor_Hybrid.pdf
+   ---------------------------------------------------------------------------
+   Fungsi Utama:
+     Badge warna untuk status konsultasi, jadwal, dan antrean sinkronisasi.
+     Jenis status dipilih lewat parameter Jenis ("konsultasi", "jadwal",
+     "antrean") supaya label warna sesuai konteks.
+   ========================================================================== *@
+<span class="badge @Kelas">@LabelStatus(Status)</span>
+
+@code {
+    [Parameter] public string Status { get; set; } = "";
+    [Parameter] public string Jenis { get; set; } = "konsultasi";
+
+    private string Kelas => (Jenis, Status) switch
+    {
+        ("jadwal", "Tersedia") => "badge--tersedia",
+        ("jadwal", "Dipesan") => "badge--dipesan",
+        ("jadwal", "Dibatalkan") => "badge--dibatalkan",
+
+        ("antrean", "Pending") => "badge--pending",
+        ("antrean", "Synced") => "badge--synced",
+        ("antrean", "Failed") => "badge--failed",
+
+        ("konsultasi", "Diajukan") => "badge--diajukan",
+        ("konsultasi", "Disetujui") => "badge--disetujui",
+        ("konsultasi", "Ditolak") => "badge--ditolak",
+        ("konsultasi", "Selesai") => "badge--selesai",
+        ("konsultasi", "Dibatalkan") => "badge--dibatalkan",
+
+        _ => "badge--dibatalkan"
+    };
+
+    private static string LabelStatus(string status) => status switch
+    {
+        "Diajukan" => "Menunggu",
+        "Ditolak" => "Dibatalkan",
+        _ => status
+    };
+}

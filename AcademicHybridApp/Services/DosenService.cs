@@ -1,3 +1,24 @@
+// ============================================================================
+// PENJELASAN FILE: Services/DosenService.cs           [BAGIAN 2: AcademicHybridApp]
+// Sumber penjelasan: penjelasanmobile.docx
+// ----------------------------------------------------------------------------
+// Fungsi Utama:
+//   Pembungkus HttpClient untuk endpoint api/dosen.
+//   Semua HTTP request dosen lewat sini.
+//
+//   private readonly HttpClient _http ....... client HTTP (BaseAddress sudah diset
+//                                             di MauiProgram.cs)
+//   Constructor(HttpClient http) ........... dependency injection
+//   GetAllAsync(cari)  GET  api/dosen  /  api/dosen?cari=...
+//   GetByIdAsync(id)   GET  api/dosen/{id}
+//   TambahAsync(...)   POST api/dosen
+//   UbahAsync(id,..)   PUT  api/dosen/{id}
+//   HapusAsync(id)     DELETE api/dosen/{id}
+//
+//   Pola penanganan error (sama di semua method):
+//     try   -> kirim request, cek IsSuccessStatusCode, parse JSON
+//     catch -> API mati/tidak terjangkau: return ApiResult.Gagal(PesanApiMati)
+// ============================================================================
 using System.Net.Http.Json;
 using AcademicHybridApp.Models;
 

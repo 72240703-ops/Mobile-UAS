@@ -1,3 +1,26 @@
+@* ==========================================================================
+   PENJELASAN FILE: Components/Shared/KonfirmasiHapus.razor  [BAGIAN 2]
+   Sumber penjelasan: penjelasanmobile.docx
+   --------------------------------------------------------------------------
+   Fungsi Utama:
+     Modal konfirmasi sebelum menghapus data. Mencegah penghapusan tidak sengaja.
+
+     @if (Tampil) ............... kalau Tampil = true, tampilkan modal
+     <div class="modal-latar"> ... latar gelap di belakang modal
+     <div class="modal-kotak"> .. kotak modalnya
+     <h3>Konfirmasi Hapus</h3> ... judul modal
+     <p>@Pesan</p> ............ isi pesan (mis. "Yakin ingin menghapus dosen Anita?")
+     <div class="modal-tombol"> . container tombol
+       btn btn-batal  .......... tombol Batal, disable kalau sedang proses
+       btn btn-bahaya ......... tombol hapus (merah), teks berubah "Menghapus..."
+                                saat proses
+
+     @code { ... } parameter komponen:
+     Tampil (bool) ............ tampilkan / sembunyikan modal
+     Pesan (string) ........... teks pertanyaan
+     Sedang (bool) ............ true = proses berlangsung (tombol disabled)
+     OnYa / OnBatal ........... callback tombol Hapus dan Batal
+   ========================================================================== *@
 @if (Tampil)
 {
     <div class="modal-latar">
